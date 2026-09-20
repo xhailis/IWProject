@@ -1,1 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment files (the API key lives in your shell, not in the project)
+.env
+
+# Editor / OS noise
+.vscode/
+.idea/
 .DS_Store
