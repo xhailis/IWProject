@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teach the Student</title>
+
+  <!--
+    url_for('static', filename=...) is Flask's way of building the URL to a
+    file in the static/ folder. Hardcoding "/static/style.css" would work
+    today, but url_for keeps working if the app ever moves to a sub-path.
+  -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+  <header>
+    <h1>Teach the Student</h1>
+    <p class="subtitle">You are the teacher. The AI is your student.</p>
+  </header>
+
+  <!--
+    The page is intentionally almost empty. Every message is created by
+    JavaScript at runtime and appended to #chat. Keeping the HTML to a
+    skeleton means there is exactly one place (chat.js) that knows how a
+    message is built, so changing the markup of a message is a one-line edit.
+  -->
+  <main id="chat" aria-live="polite"></main>
+
+  <form id="chat-form">
+    <textarea
+      id="input"
+      rows="2"
+      placeholder="Teach your student something... (Enter to send, Shift+Enter for a new line)"
+      autofocus></textarea>
+    <button type="submit" id="send-button">Send</button>
+  </form>
+
+  <!--
+    Loaded at the end of <body> so the elements above already exist by the
+    time the script runs. That's why chat.js can call getElementById at the
+    top level without waiting for a DOMContentLoaded event.
+  -->
+  <script src="{{ url_for('static', filename='chat.js') }}"></script>
+</body>
+</html>

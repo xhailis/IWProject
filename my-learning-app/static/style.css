@@ -1,0 +1,189 @@
+/*
+  style.css -- all of the app's styling.
+
+  The custom properties in :root are the knobs worth turning. Changing a
+  colour in one place here re-themes the whole app, which is the entire
+  reason to define them rather than sprinkling hex codes through the file.
+*/
+
+:root {
+  --bg: #f7f7f8;
+  --panel: #ffffff;
+  --border: #e3e3e6;
+  --text: #1f2023;
+  --muted: #6b6d76;
+
+  --teacher-bg: #2f6feb;   /* your messages */
+  --teacher-text: #ffffff;
+  --student-bg: #ececf1;   /* the AI's messages */
+  --student-text: #1f2023;
+  --error-bg: #fdecec;
+  --error-text: #9b1c1c;
+
+  --radius: 12px;
+  --max-width: 760px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  /* system-ui falls back through the OS's own font stack, so the page looks
+     native on Mac/Windows/Linux without downloading a web font. */
+  font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+
+  /* The three-row layout: header / scrolling chat / input bar.
+     100vh + a grid whose middle row is 1fr is what pins the input to the
+     bottom of the window and lets only the chat area scroll. */
+  height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+header {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 20px;
+  text-align: center;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Chat area ---------- */
+
+#chat {
+  overflow-y: auto;          /* only this region scrolls */
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.message {
+  max-width: 75%;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  line-height: 1.5;
+  /* Respects the newlines the user typed and wraps long unbroken strings
+     instead of stretching the bubble off-screen. */
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+
+  /* Centre the column of bubbles on wide screens. margin-inline is the
+     left/right margin; align-self below overrides one side per role. */
+  width: fit-content;
+}
+
+/*
+  align-self on a flex child is what pushes a bubble to one side. This is
+  why the JS only has to add a class name -- the layout follows from it.
+*/
+.message.teacher {
+  align-self: flex-end;
+  background: var(--teacher-bg);
+  color: var(--teacher-text);
+}
+
+.message.student {
+  align-self: flex-start;
+  background: var(--student-bg);
+  color: var(--student-text);
+}
+
+.message.error {
+  align-self: center;
+  max-width: 90%;
+  background: var(--error-bg);
+  color: var(--error-text);
+  font-size: 14px;
+}
+
+.label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}
+
+/* ---------- "thinking" indicator ---------- */
+
+.thinking {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  height: 12px;
+}
+
+.thinking span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: bounce 1.2s infinite ease-in-out;
+}
+
+/* Staggering the delay is what turns three identical dots into a wave. */
+.thinking span:nth-child(2) { animation-delay: 0.15s; }
+.thinking span:nth-child(3) { animation-delay: 0.30s; }
+
+@keyframes bounce {
+  0%, 60%, 100% { transform: translateY(0);    opacity: 0.4; }
+  30%           { transform: translateY(-5px); opacity: 1;   }
+}
+
+/* ---------- Input bar ---------- */
+
+#chat-form {
+  display: flex;
+  gap: 10px;
+  padding: 14px 20px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+
+#input {
+  flex: 1;                   /* take all leftover width */
+  resize: none;
+  padding: 10px 12px;
+  font: inherit;             /* textareas default to a monospace-ish font */
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+}
+
+#input:focus {
+  outline: 2px solid var(--teacher-bg);
+  outline-offset: -1px;
+}
+
+#send-button {
+  padding: 0 20px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--teacher-bg);
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+#send-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
