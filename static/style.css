@@ -1,27 +1,45 @@
 /*
   style.css -- all of the app's styling.
 
-  The custom properties in :root are the knobs worth turning. Changing a
-  colour in one place here re-themes the whole app, which is the entire
-  reason to define them rather than sprinkling hex codes through the file.
+  The custom properties in :root are the knobs worth turning. Every colour
+  below is read from one of these variables, so switching the whole app
+  from light to dark mode was mostly a matter of changing the values in
+  this one block. That's the payoff of defining them instead of sprinkling
+  hex codes through the file.
 */
 
 :root {
-  --bg: #f7f7f8;
-  --panel: #ffffff;
-  --border: #e3e3e6;
-  --text: #1f2023;
-  --muted: #6b6d76;
+  /*
+    Tells the browser this page is dark, so the parts it draws itself
+    (scrollbars, the text cursor, autofill backgrounds) come out dark too
+    instead of glaring white against our colours.
+  */
+  color-scheme: dark;
 
-  --teacher-bg: #2f6feb;   /* your messages */
+  /* Surfaces, from the back of the page forward. Near-black with a slight
+     blue tint rather than pure #000, which looks harsh and makes the
+     layers hard to tell apart. */
+  --bg: #0f1115;           /* page background / chat area */
+  --panel: #171a21;        /* header, sidebar, input bar */
+  --raised: #20242d;       /* inputs, hovered sidebar buttons */
+  --border: #2a2f3a;
+
+  --text: #e6e8ee;         /* off-white: pure #fff on near-black glares */
+  --muted: #8b90a0;
+
+  --teacher-bg: #3b6ff5;   /* your messages */
   --teacher-text: #ffffff;
-  --student-bg: #ececf1;   /* the AI's messages */
-  --student-text: #1f2023;
-  --error-bg: #fdecec;
-  --error-text: #9b1c1c;
+  --student-bg: #232733;   /* the AI's messages */
+  --student-text: #e6e8ee;
+  --error-bg: #3a1d20;
+  --error-text: #ff9da1;
+
+  /* The background behind each site logo. Kept light on purpose; see the
+     .research-icon rule for why. */
+  --logo-tile: #f2f3f5;
 
   --radius: 12px;
-  --max-width: 760px;
+  --sidebar-width: 92px;
 }
 
 * {
@@ -35,16 +53,36 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
-
-  /* The three-row layout: header / scrolling chat / input bar.
-     100vh + a grid whose middle row is 1fr is what pins the input to the
-     bottom of the window and lets only the chat area scroll. */
   height: 100vh;
+
+  /*
+    The page layout, drawn as a picture.
+
+    grid-template-areas lets you name regions and lay them out as a little
+    ASCII map. Each quoted string is one row; repeating "sidebar" in all
+    three rows makes it span the full height on the left, while the other
+    three stack in the right-hand column.
+
+    This is why adding the sidebar needed no extra wrapper <div> in the
+    HTML: each element just declares which named area it lives in (see
+    `grid-area` on the rules below), and the grid places it.
+
+    Columns: a fixed-width sidebar, then 1fr = "all remaining width".
+    Rows:    header and input bar size to their content (auto); the chat
+             gets everything left over (1fr), which is what pins the input
+             to the bottom and lets only the chat scroll.
+  */
   display: grid;
+  grid-template-columns: var(--sidebar-width) 1fr;
   grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "sidebar header"
+    "sidebar chat"
+    "sidebar form";
 }
 
 header {
+  grid-area: header;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   padding: 14px 20px;
@@ -62,9 +100,105 @@ header h1 {
   color: var(--muted);
 }
 
+/* ---------- Research sidebar ---------- */
+
+#research-bar {
+  grid-area: sidebar;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 14px 8px;
+
+  /* A vertical flex column: the links stack top to bottom with even gaps. */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+
+  overflow-y: auto;        /* if you add many sites, the bar scrolls */
+}
+
+.research-title {
+  margin: 0 0 6px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--muted);
+}
+
+.research-link {
+  display: flex;
+  flex-direction: column;  /* icon on top, label underneath */
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+}
+
+.research-link:hover,
+.research-link:focus-visible {
+  background: var(--raised);
+  color: var(--text);
+}
+
+/*
+  focus-visible (rather than focus) shows the ring only when you reach the
+  link with the keyboard, not on every mouse click.
+*/
+.research-link:focus-visible {
+  outline: 2px solid var(--teacher-bg);
+  outline-offset: -2px;
+}
+
+/*
+  The logo tile. Why a light tile on a dark page? Favicons are designed for
+  browser tabs, which are usually light. Wikipedia's is a black "W" on a
+  transparent background, so dropped straight onto our near-black sidebar
+  it would all but vanish. A consistent light tile makes every logo
+  readable and makes the four buttons look like one set.
+
+  position: relative makes this box the reference point for the absolutely
+  positioned children below, so the image and the fallback letter can sit
+  exactly on top of each other.
+*/
+.research-icon {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--logo-tile);
+  display: grid;
+  place-items: center;     /* centre whatever is inside, both axes */
+}
+
+.research-icon img {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+}
+
+/* The letter that sits underneath the image and only becomes visible if
+   the image fails and is removed by its onerror handler. */
+.research-fallback {
+  font-weight: 700;
+  font-size: 18px;
+  color: #1f2023;          /* dark, because it sits on the light tile */
+}
+
+.research-label {
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.2;
+}
+
 /* ---------- Chat area ---------- */
 
 #chat {
+  grid-area: chat;
   overflow-y: auto;          /* only this region scrolls */
   padding: 20px;
   display: flex;
@@ -81,9 +215,6 @@ header h1 {
      instead of stretching the bubble off-screen. */
   white-space: pre-wrap;
   overflow-wrap: break-word;
-
-  /* Centre the column of bubbles on wide screens. margin-inline is the
-     left/right margin; align-self below overrides one side per role. */
   width: fit-content;
 }
 
@@ -149,6 +280,7 @@ header h1 {
 /* ---------- Input bar ---------- */
 
 #chat-form {
+  grid-area: form;
   display: flex;
   gap: 10px;
   padding: 14px 20px;
@@ -163,8 +295,12 @@ header h1 {
   font: inherit;             /* textareas default to a monospace-ish font */
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--raised);
   color: var(--text);
+}
+
+#input::placeholder {
+  color: var(--muted);
 }
 
 #input:focus {
@@ -176,7 +312,7 @@ header h1 {
   padding: 0 20px;
   font: inherit;
   font-weight: 600;
-  color: #fff;
+  color: var(--teacher-text);
   background: var(--teacher-bg);
   border: none;
   border-radius: var(--radius);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Teach the Student</title>
+  <title>Learn!</title>
 
   <!--
     url_for('static', filename=...) is Flask's way of building the URL to a
@@ -14,9 +14,73 @@
 </head>
 <body>
 
+  <!--
+    Research sidebar.
+
+    These links are plain static HTML rather than something chat.js builds,
+    because they never change while the page is open. JavaScript is for
+    behaviour; a fixed list of links has none. To add a site, copy one <a>
+    block and change the href, the icon URL, the letter and the label.
+
+    Two attributes on every link matter:
+
+    target="_blank"  opens the site in a NEW TAB. This is not cosmetic: the
+                     conversation only exists in this page's memory (the
+                     `conversation` array in chat.js). If a link navigated
+                     this tab away, the whole lesson would be wiped.
+
+    rel="noopener noreferrer"
+                     stops the new tab from getting a handle back to this
+                     page (window.opener) and from being told which page sent
+                     it. Standard hygiene for any link to an outside site.
+
+    Each icon is the site's own favicon, loaded straight from that site. If
+    it fails to load (offline, the site moves it), the onerror handler removes
+    the broken <img>, which reveals the letter placed underneath it. That one
+    inline attribute is the whole fallback mechanism, so a missing icon never
+    shows up as a broken-image glyph.
+  -->
+  <nav id="research-bar" aria-label="Research tools">
+    <p class="research-title">Research</p>
+
+    <a class="research-link" href="https://www.google.com" target="_blank" rel="noopener noreferrer" title="Search Google">
+      <span class="research-icon">
+        <span class="research-fallback">G</span>
+        <img src="https://www.google.com/favicon.ico" alt="" onerror="this.remove()">
+      </span>
+      <span class="research-label">Google</span>
+    </a>
+
+    <a class="research-link" href="https://scholar.google.com" target="_blank" rel="noopener noreferrer" title="Search Google Scholar">
+      <span class="research-icon">
+        <span class="research-fallback">S</span>
+        <img src="https://scholar.google.com/favicon.ico" alt="" onerror="this.remove()">
+      </span>
+      <span class="research-label">Scholar</span>
+    </a>
+
+    <a class="research-link" href="https://en.wikipedia.org" target="_blank" rel="noopener noreferrer" title="Open Wikipedia">
+      <span class="research-icon">
+        <span class="research-fallback">W</span>
+        <img src="https://en.wikipedia.org/favicon.ico" alt="" onerror="this.remove()">
+      </span>
+      <span class="research-label">Wikipedia</span>
+    </a>
+
+    <a class="research-link" href="https://www.encyclopedia.com" target="_blank" rel="noopener noreferrer" title="Open Encyclopedia.com">
+      <span class="research-icon">
+        <span class="research-fallback">E</span>
+        <img src="https://www.encyclopedia.com/favicon.ico" alt="" onerror="this.remove()">
+      </span>
+      <span class="research-label">Encyclopedia</span>
+    </a>
+  </nav>
+
   <header>
-    <h1>Teach the Student</h1>
-    <p class="subtitle">You are the teacher. The AI is your student.</p>
+    <h1>You are here to explore, discover, and be curious</h1>
+    <p class="subtitle">Chat with a curious AI named Noa.</p>
+    <p class="subtitle">Noa will ask you questions about what you tell him, but you have full freedom to pivot the conversation wherever you want.</p> 
+    <p class="subtitle">Let your curiosity be your guide, and rediscover the joys of learning for its own sake, not for an exam. </p>
   </header>
 
   <!--
@@ -31,7 +95,7 @@
     <textarea
       id="input"
       rows="2"
-      placeholder="Teach your student something... (Enter to send, Shift+Enter for a new line)"
+      placeholder="Type your message here"
       autofocus></textarea>
     <button type="submit" id="send-button">Send</button>
   </form>

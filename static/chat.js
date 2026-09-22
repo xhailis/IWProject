@@ -91,7 +91,7 @@ function addThinkingBubble() {
   const wrapper = document.createElement("div");
   wrapper.className = "message student";
   wrapper.innerHTML =
-    '<span class="label">Student</span>' +
+    '<span class="label">Noa</span>' +
     '<div class="thinking"><span></span><span></span><span></span></div>';
   chatEl.appendChild(wrapper);
   scrollToBottom();
@@ -211,4 +211,4 @@ inputEl.addEventListener("keydown", (event) => {
 // A greeting drawn purely in the UI. It is deliberately NOT pushed into
 // `conversation`, because the AI didn't write it -- putting words in the
 // model's mouth would quietly change how it behaves on the first real turn.
-addMessage("student", "Hi! I'm your student. What are we learning today?");
+addMessage("student", "What do you want to explore today?");
