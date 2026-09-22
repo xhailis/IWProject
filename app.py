@@ -6,32 +6,38 @@ The whole server is one file on purpose. It only has three jobs:
   1. Serve the single HTML page.
   2. Accept a conversation from the browser.
   3. Forward that conversation (plus the student system prompt) to the
-     Princeton AI Sandbox and hand the reply back to the browser.
+      AI Sandbox and hand the reply back to the browser.
 
-Anything more structured than this (blueprints, service classes, a models
-layer) would be more scaffolding than logic, so we don't do it.
 """
 
 import os
 
 from flask import Flask, jsonify, render_template, request
-from openai import AzureOpenAI
+from portkey_ai import Portkey
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 # These are module-level constants rather than a config file or class because
-# there are only four of them and you will want to edit them in place while
+# there are only three of them and you will want to edit them in place while
 # experimenting. A constant at the top of the file is the most discoverable
 # place for a setting in a project this size.
+#
+# Note: unlike the AzureOpenAI approach, the Portkey client needs no endpoint
+# URL and no api_version. Portkey is an AI *gateway* -- a routing layer that
+# sits in front of many providers. Your AI_SANDBOX_KEY identifies you to that
+# gateway, and the gateway already knows where each model lives. That's the
+# practical payoff here: one client reaches OpenAI, Anthropic, Google and Meta
+# models through an identical call, so switching MODEL_NAME below is genuinely
+# a one-word change.
 
-SANDBOX_ENDPOINT = "https://api-ai-sandbox.princeton.edu/"
-SANDBOX_API_VERSION = "2025-03-01-preview"
-
-# The Sandbox deployment name to talk to. Swap this string to try another
-# model (e.g. "gpt-4o-mini", "o3-mini"). Note that o3-mini ignores
-# temperature, so if you switch to it you should also drop TEMPERATURE below.
-MODEL_NAME = "gpt-4o"
+# The Sandbox model to talk to. Valid values, per the Portkey model list:
+#   gpt-5-mini, gpt-4o-mini,
+#   gemini-3.1-pro-preview,
+#   claude-opus-4-7, claude-sonnet-4-6, claude-haiku-4-5,
+#   Llama-3.3-70B-Instruct, Llama-4-Scout-17B-16E-Instruct,
+#   mistral-small-2503, mistral-medium-2505
+MODEL_NAME = "gpt-4o-mini"
 
 # How creative the student is. 0 = very predictable, 1 = very loose.
 TEMPERATURE = 0.7
@@ -57,9 +63,9 @@ app = Flask(__name__)
 # ---------------------------------------------------------------------------
 
 def get_client():
-    """Build an AzureOpenAI client pointed at the Princeton Sandbox.
+    """Build a Portkey client pointed at the Princeton Sandbox gateway.
 
-    Why a function instead of a module-level `client = AzureOpenAI(...)`?
+    Why a function instead of a module-level `client = Portkey(...)`?
     Because reading the API key at import time means a missing key crashes
     the whole server on startup with a KeyError traceback. Building the
     client per request lets us catch the missing key and turn it into a
@@ -74,11 +80,7 @@ def get_client():
             "in the terminal you start the server from, then restart it."
         )
 
-    return AzureOpenAI(
-        api_key=api_key,
-        azure_endpoint=SANDBOX_ENDPOINT,
-        api_version=SANDBOX_API_VERSION,
-    )
+    return Portkey(api_key=api_key)
 
 
 def load_student_prompt():
@@ -207,6 +209,9 @@ def chat():
 
     # --- 3. Call the Sandbox ------------------------------------------------
     try:
+        # Portkey deliberately mirrors the OpenAI SDK's method signature, so
+        # this call is byte-for-byte what the AzureOpenAI version was. Only
+        # the client construction above had to change.
         response = client.chat.completions.create(
             model=MODEL_NAME,
             messages=full_messages,
@@ -216,10 +221,18 @@ def chat():
         reply = response.choices[0].message.content
     except Exception as e:
         # A broad except is normally a smell, but here it is the point: any
-        # failure from the network or the API (timeout, bad key, rate limit,
-        # model name typo) should become one clear sentence in the UI rather
-        # than a 500 page. We log the real error to the terminal for you.
-        print(f"[AI Sandbox error] {type(e).__name__}: {e}")
+        # failure from the network or the gateway (timeout, bad key, rate
+        # limit, model name typo) should become one clear sentence in the UI
+        # rather than a 500 page. We log the real error to the terminal.
+        #
+        # Portkey's own exceptions carry a `.message` attribute holding the
+        # gateway's explanation, which is usually more specific than str(e).
+        # getattr with a fallback means this one line handles both Portkey
+        # errors and ordinary Python exceptions -- note that the Portkey
+        # sample code's bare `e.message` would itself crash on, say, a
+        # ConnectionError, which is exactly the case we must not crash on.
+        detail = getattr(e, "message", None) or str(e)
+        print(f"[AI Sandbox error] {type(e).__name__}: {detail}")
         return jsonify({
             "error": "The AI Sandbox request failed. Check the terminal "
                      "running this server for details."
