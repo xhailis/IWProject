@@ -63,8 +63,8 @@ function addMessage(role, text) {
   const label = document.createElement("span");
   label.className = "label";
   label.textContent =
-    role === "teacher" ? "Teacher (you)" :
-    role === "student" ? "Student" : "Error";
+    role === "teacher" ? "You" :
+    role === "student" ? "Noa" : "Error";
 
   const body = document.createElement("div");
   /*
