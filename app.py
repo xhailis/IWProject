@@ -37,7 +37,7 @@ from portkey_ai import Portkey
 #   claude-opus-4-7, claude-sonnet-4-6, claude-haiku-4-5,
 #   Llama-3.3-70B-Instruct, Llama-4-Scout-17B-16E-Instruct,
 #   mistral-small-2503, mistral-medium-2505
-MODEL_NAME = "gpt-4o-mini"
+MODEL_NAME = "claude-sonnet-4-6"
 
 # How creative the student is. 0 = very predictable, 1 = very loose.
 TEMPERATURE = 0.7
