@@ -15,6 +15,11 @@ import os
 from flask import Flask, jsonify, render_template, request
 from portkey_ai import Portkey
 
+# Frontend defaults (the research websites, and any future user-facing
+# settings) live in their own module so this file stays about talking to
+# the AI. See settings.py for how the values travel to the browser.
+from settings import DEFAULT_RESEARCH_SITES
+
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
@@ -158,12 +163,19 @@ def validate_messages(raw_messages):
 def index():
     """Serve the one and only page.
 
-    render_template looks in the templates/ folder by Flask convention. We
-    aren't passing any variables in -- the page starts empty and JavaScript
-    fills it -- but using render_template rather than send_file keeps the
-    door open for passing server-side values later.
+    render_template looks in the templates/ folder by Flask convention.
+    Every keyword argument becomes a variable the template can use: here
+    index.html receives `default_research_sites` and writes it into the page
+    as JSON, which is how settings.py's list reaches settings.js.
+
+    This is the "door" the original version left open by using
+    render_template rather than send_file -- a static file can't have
+    server-side values injected into it.
     """
-    return render_template("index.html")
+    return render_template(
+        "index.html",
+        default_research_sites=DEFAULT_RESEARCH_SITES,
+    )
 
 
 @app.route("/api/chat", methods=["POST"])

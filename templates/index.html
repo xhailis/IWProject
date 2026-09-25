@@ -11,69 +11,49 @@
     today, but url_for keeps working if the app ever moves to a sub-path.
   -->
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+  <!--
+    One stylesheet per feature, mirroring the JS files. Order matters a
+    little: style.css comes first because it defines the colour variables
+    (in :root) and the shared dialog styles that the other two build on.
+  -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='research.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='settings.css') }}">
 </head>
 <body>
 
   <!--
     Research sidebar.
 
-    These links are plain static HTML rather than something chat.js builds,
-    because they never change while the page is open. JavaScript is for
-    behaviour; a fixed list of links has none. To add a site, copy one <a>
-    block and change the href, the icon URL, the letter and the label.
+    The site buttons are no longer written out here by hand. Because they
+    can now be toggled, added and deleted while the page is open, they have
+    to be *built* from data at runtime: research.js reads the site list
+    from settings.js and fills #research-sites. This HTML only provides the
+    fixed frame around them -- the roulette button on top, the gear at the
+    bottom, and an empty container in between.
 
-    Two attributes on every link matter:
-
-    target="_blank"  opens the site in a NEW TAB. This is not cosmetic: the
-                     conversation only exists in this page's memory (the
-                     `conversation` array in chat.js). If a link navigated
-                     this tab away, the whole lesson would be wiped.
-
-    rel="noopener noreferrer"
-                     stops the new tab from getting a handle back to this
-                     page (window.opener) and from being told which page sent
-                     it. Standard hygiene for any link to an outside site.
-
-    Each icon is the site's own favicon, loaded straight from that site. If
-    it fails to load (offline, the site moves it), the onerror handler removes
-    the broken <img>, which reveals the letter placed underneath it. That one
-    inline attribute is the whole fallback mechanism, so a missing icon never
-    shows up as a broken-image glyph.
+    Why the roulette and settings controls are <button>s, not <a>s: an <a>
+    means "go somewhere"; a <button> means "do something on this page".
+    Using the right element gets keyboard focus, Enter/Space activation and
+    screen-reader announcements for free.
   -->
   <nav id="research-bar" aria-label="Research tools">
+    <button type="button" id="roulette-button" title="Spin the Research Roulette">
+      <span class="roulette-tile" aria-hidden="true">?!</span>
+      <span class="research-label">Roulette</span>
+    </button>
+
     <p class="research-title">For Research</p>
 
-    <a class="research-link" href="https://www.google.com" target="_blank" rel="noopener noreferrer" title="Search Google">
-      <span class="research-icon">
-        <span class="research-fallback">G</span>
-        <img src="https://www.google.com/favicon.ico" alt="" onerror="this.remove()">
-      </span>
-      <span class="research-label">Google</span>
-    </a>
+    <!-- Filled in by renderResearchSites() in research.js. -->
+    <div id="research-sites"></div>
 
-    <a class="research-link" href="https://scholar.google.com" target="_blank" rel="noopener noreferrer" title="Search Google Scholar">
-      <span class="research-icon">
-        <span class="research-fallback">S</span>
-        <img src="https://scholar.google.com/favicon.ico" alt="" onerror="this.remove()">
-      </span>
-      <span class="research-label">Scholar</span>
-    </a>
-
-    <a class="research-link" href="https://en.wikipedia.org" target="_blank" rel="noopener noreferrer" title="Open Wikipedia">
-      <span class="research-icon">
-        <span class="research-fallback">W</span>
-        <img src="https://en.wikipedia.org/favicon.ico" alt="" onerror="this.remove()">
-      </span>
-      <span class="research-label">Wikipedia</span>
-    </a>
-
-    <a class="research-link" href="https://www.encyclopedia.com" target="_blank" rel="noopener noreferrer" title="Open Encyclopedia.com">
-      <span class="research-icon">
-        <span class="research-fallback">E</span>
-        <img src="https://www.encyclopedia.com/favicon.ico" alt="" onerror="this.remove()">
-      </span>
-      <span class="research-label">Encyclopedia</span>
-    </a>
+    <!--
+      &#xFE0E; is an invisible "variation selector" that asks for the plain
+      text version of the gear symbol. Without it, some systems (macOS
+      included) swap in a colourful emoji gear that ignores our CSS colour.
+    -->
+    <button type="button" id="settings-button" title="Settings" aria-label="Open settings">&#x2699;&#xFE0E;</button>
   </nav>
 
   <header>
@@ -101,10 +81,81 @@
   </form>
 
   <!--
+    The two overlays.
+
+    Both use the built-in <dialog> element instead of a hand-made <div>
+    overlay. Calling dialog.showModal() in JS gives us, for free: a
+    full-screen dimmed backdrop (styled via ::backdrop), everything behind
+    it becoming unclickable, keyboard focus kept inside the dialog, and the
+    Esc key closing it. A <div> overlay would need code for each of those.
+
+    Their fixed structure lives here; only the parts that depend on data
+    (the list of sites, the wheel) are drawn by JavaScript.
+  -->
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-header">
+      <h2 id="settings-title">Settings</h2>
+      <button type="button" class="dialog-close" id="settings-close" aria-label="Close settings">&#x2715;</button>
+    </div>
+
+    <section class="settings-section">
+      <h3>Research Websites</h3>
+      <p class="settings-hint">Switch a site off to hide it from the sidebar and the roulette.</p>
+
+      <!-- Filled in by renderSettingsSiteList() in settings.js. -->
+      <ul id="settings-site-list"></ul>
+
+      <!--
+        novalidate turns off the browser's own validation bubbles, because
+        settings.js does its own checking (it also auto-adds https://) and
+        shows the problem in #add-site-error instead.
+      -->
+      <form id="add-site-form" novalidate>
+        <input id="new-site-name" type="text" placeholder="Name" maxlength="24" autocomplete="off">
+        <input id="new-site-url" type="text" placeholder="Link (e.g. nasa.gov)" autocomplete="off">
+        <button type="submit">Add</button>
+      </form>
+      <p id="add-site-error" class="form-error" hidden></p>
+    </section>
+  </dialog>
+
+  <dialog id="roulette-dialog" aria-labelledby="roulette-title">
+    <!-- research.js splits this text into one coloured <span> per letter. -->
+    <h2 id="roulette-title">RESEARCH ROULETTE</h2>
+
+    <!-- The wheel is drawn onto this canvas by research.js. -->
+    <canvas id="roulette-canvas" aria-label="Roulette wheel"></canvas>
+
+    <p id="roulette-result" aria-live="polite"></p>
+    <button type="button" id="roulette-accept" hidden>Accept fate</button>
+  </dialog>
+
+  <!--
+    The default research sites from settings.py, handed over by Flask.
+
+    type="application/json" means the browser treats the contents as inert
+    data rather than code -- it never runs it. settings.js reads the text
+    and JSON.parse()s it.
+
+    `tojson` does two jobs: it converts the Python list to JSON, and it
+    escapes characters like < and > so that a site name containing
+    "</script>" couldn't break out of this tag. That's why you'd use
+    tojson here and never `| safe`.
+  -->
+  <script id="default-settings" type="application/json">{{ default_research_sites | tojson }}</script>
+
+  <!--
     Loaded at the end of <body> so the elements above already exist by the
-    time the script runs. That's why chat.js can call getElementById at the
-    top level without waiting for a DOMContentLoaded event.
+    time each script runs. That's why the scripts can call getElementById at
+    the top level without waiting for a DOMContentLoaded event.
+
+    Order matters for the last two: settings.js creates the global
+    `appSettings` object that research.js reads, so settings.js must run
+    first. (Classic scripts share one global scope and run in the order
+    they appear.)
   -->
   <script src="{{ url_for('static', filename='chat.js') }}"></script>
+  <script src="{{ url_for('static', filename='settings.js') }}"></script>
+  <script src="{{ url_for('static', filename='research.js') }}"></script>
 </body>
 </html>

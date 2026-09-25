@@ -1,0 +1,259 @@
+/*
+  settings.css -- the gear button and the Settings overlay.
+
+  Builds on style.css: the colour variables (var(--panel) etc.) and the
+  base look shared by every <dialog> are defined there.
+*/
+
+/* ---------- Gear button (bottom of the sidebar) ---------- */
+
+#settings-button {
+  /*
+    The sidebar is a vertical flex column. margin-top: auto soaks up all
+    the free space above this button, which pushes it to the very bottom
+    no matter how many site buttons there are.
+  */
+  margin-top: auto;
+  align-self: center;
+
+  width: 44px;
+  height: 44px;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: color 0.15s, transform 0.3s;
+}
+
+#settings-button:hover,
+#settings-button:focus-visible {
+  color: var(--text);
+  transform: rotate(45deg);     /* a small "the gear turns" touch */
+}
+
+#settings-button:focus-visible {
+  outline: 2px solid var(--teacher-bg);
+  outline-offset: 2px;
+}
+
+/* ---------- The overlay ---------- */
+
+#settings-dialog {
+  width: 460px;
+}
+
+.settings-section h3 {
+  margin: 18px 0 4px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.settings-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Site rows ---------- */
+
+#settings-site-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  /* Long lists scroll inside the dialog instead of making it taller than
+     the window. */
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+/*
+  Each row is a four-column grid:  swatch | name+url | switch | delete.
+  `1fr` gives the text column all the width left over, and min-width: 0
+  on it (below) lets long URLs shrink and get an ellipsis instead of
+  pushing the switch off the edge.
+*/
+.settings-site-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.settings-empty {
+  padding: 10px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.settings-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 16px;
+  color: #15171c;          /* dark "?" -- every palette colour is light */
+}
+
+.settings-site-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-site-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-site-url {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;   /* "https://www.encyclopedia.co…" */
+}
+
+.settings-delete {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.settings-delete:hover,
+.settings-delete:focus-visible {
+  color: var(--error-text);
+  background: var(--error-bg);
+}
+
+/* ---------- Toggle switch ---------- */
+/*
+  How the switch is drawn:
+
+  <label class="switch">
+    <input type="checkbox">       <- real checkbox, made invisible
+    <span class="switch-track">   <- the pill you see
+  </label>
+
+  The checkbox is hidden with opacity: 0 (NOT display: none), so it stays
+  in the page and keyboard-focusable. The track draws the pill and its
+  ::after pseudo-element draws the knob. The "+" selector below means
+  "the track that comes right after a checked checkbox", which is how the
+  pill's look follows the checkbox's state without any JavaScript.
+*/
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  cursor: pointer;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: absolute;
+  inset: 0;                     /* fill the label: top/right/bottom/left 0 */
+  border-radius: 999px;
+  background: var(--border);
+  transition: background 0.2s;
+  pointer-events: none;         /* clicks go to the checkbox underneath */
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.2s;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--teacher-bg);
+}
+
+.switch input:checked + .switch-track::after {
+  transform: translateX(18px);  /* slide the knob to the right */
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--teacher-bg);
+  outline-offset: 2px;
+}
+
+/* ---------- Add-a-site form ---------- */
+
+#add-site-form {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;   /* name | link (wider) | button */
+  gap: 8px;
+}
+
+#add-site-form input {
+  min-width: 0;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+#add-site-form input::placeholder {
+  color: var(--muted);
+}
+
+#add-site-form input:focus {
+  outline: 2px solid var(--teacher-bg);
+  outline-offset: -1px;
+}
+
+#add-site-form button {
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--teacher-text);
+  background: var(--teacher-bg);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.form-error {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--error-text);
+}

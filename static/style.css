@@ -34,10 +34,6 @@
   --error-bg: #3a1d20;
   --error-text: #ff9da1;
 
-  /* The background behind each site logo. Kept light on purpose; see the
-     .research-icon rule for why. */
-  --logo-tile: #f2f3f5;
-
   --radius: 12px;
   --sidebar-width: 92px;
 }
@@ -101,99 +97,12 @@ header h1 {
 }
 
 /* ---------- Research sidebar ---------- */
-
-#research-bar {
-  grid-area: sidebar;
-  background: var(--panel);
-  border-right: 1px solid var(--border);
-  padding: 14px 8px;
-
-  /* A vertical flex column: the links stack top to bottom with even gaps. */
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-
-  overflow-y: auto;        /* if you add many sites, the bar scrolls */
-}
-
-.research-title {
-  margin: 0 0 6px;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  text-align: center;
-  color: var(--muted);
-}
-
-.research-link {
-  display: flex;
-  flex-direction: column;  /* icon on top, label underneath */
-  align-items: center;
-  gap: 6px;
-  padding: 10px 4px;
-  border-radius: var(--radius);
-  color: var(--muted);
-  text-decoration: none;
-  transition: background 0.15s, color 0.15s;
-}
-
-.research-link:hover,
-.research-link:focus-visible {
-  background: var(--raised);
-  color: var(--text);
-}
-
 /*
-  focus-visible (rather than focus) shows the ring only when you reach the
-  link with the keyboard, not on every mouse click.
+  The sidebar's styles now live in research.css, and the gear button's in
+  settings.css -- one stylesheet per feature, matching the JS files. This
+  file keeps what the whole page shares: colours, the page grid, the chat,
+  and the base look of every dialog (below).
 */
-.research-link:focus-visible {
-  outline: 2px solid var(--teacher-bg);
-  outline-offset: -2px;
-}
-
-/*
-  The logo tile. Why a light tile on a dark page? Favicons are designed for
-  browser tabs, which are usually light. Wikipedia's is a black "W" on a
-  transparent background, so dropped straight onto our near-black sidebar
-  it would all but vanish. A consistent light tile makes every logo
-  readable and makes the four buttons look like one set.
-
-  position: relative makes this box the reference point for the absolutely
-  positioned children below, so the image and the fallback letter can sit
-  exactly on top of each other.
-*/
-.research-icon {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--logo-tile);
-  display: grid;
-  place-items: center;     /* centre whatever is inside, both axes */
-}
-
-.research-icon img {
-  position: absolute;
-  width: 24px;
-  height: 24px;
-}
-
-/* The letter that sits underneath the image and only becomes visible if
-   the image fails and is removed by its onerror handler. */
-.research-fallback {
-  font-weight: 700;
-  font-size: 18px;
-  color: #1f2023;          /* dark, because it sits on the light tile */
-}
-
-.research-label {
-  font-size: 11px;
-  text-align: center;
-  line-height: 1.2;
-}
 
 /* ---------- Chat area ---------- */
 
@@ -322,4 +231,58 @@ header h1 {
 #send-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ---------- Dialogs (shared by Settings and the Roulette) ---------- */
+/*
+  Base look for every <dialog>. The feature stylesheets only add what's
+  specific to their own dialog (width, layout of the contents).
+*/
+
+dialog {
+  max-width: calc(100vw - 32px);   /* never wider than a phone screen */
+  max-height: calc(100vh - 32px);
+  padding: 22px 24px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+/*
+  ::backdrop is the full-screen layer the browser puts behind a dialog
+  opened with showModal(). Dim it and slightly blur the page behind.
+*/
+dialog::backdrop {
+  background: rgba(5, 6, 10, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;   /* title left, close button right */
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.dialog-close {
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.dialog-close:hover,
+.dialog-close:focus-visible {
+  color: var(--text);
+  background: var(--raised);
 }

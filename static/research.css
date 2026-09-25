@@ -1,0 +1,327 @@
+/*
+  research.css -- the research sidebar and the Research Roulette overlay.
+
+  Builds on style.css: the colour variables and the base <dialog> look are
+  defined there. The gear button at the bottom of the sidebar belongs to
+  settings.css.
+
+  Each site button receives its own colour from research.js as a CSS
+  variable, --site-color, set on the button element. Anything inside the
+  button can then use var(--site-color) -- the tile background and the
+  winner's glow both do.
+*/
+
+/* ---------- Sidebar frame ---------- */
+
+#research-bar {
+  grid-area: sidebar;          /* the named area from the grid in style.css */
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 14px 6px;
+
+  /* A vertical flex column: roulette, title, sites, gear. */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+
+  min-height: 0;               /* lets #research-sites scroll (see below) */
+}
+
+.research-title {
+  margin: 6px 0 0;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--muted);
+}
+
+/*
+  The list of sites takes whatever height is free between the roulette
+  button and the gear, and scrolls if you add more sites than fit.
+  min-height: 0 is needed for that: by default a flex child refuses to be
+  smaller than its content, so it would grow instead of scrolling.
+*/
+#research-sites {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ---------- Site buttons ---------- */
+
+.research-link {
+  display: flex;
+  flex-direction: column;      /* tile on top, label underneath */
+  align-items: center;
+  gap: 6px;
+  padding: 10px 2px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, opacity 0.2s, filter 0.2s;
+}
+
+.research-link:hover,
+.research-link:focus-visible {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.research-link:focus-visible {
+  outline: 2px solid var(--teacher-bg);
+  outline-offset: -2px;
+}
+
+/*
+  The coloured "?" tile. position: relative makes it the anchor for the
+  winner's 🎲 badge, which is absolutely positioned on its corner.
+*/
+.site-tile {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--site-color);
+  display: grid;
+  place-items: center;         /* centre the "?" both ways */
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  color: #15171c;              /* dark "?" -- every palette colour is light */
+}
+
+.research-label {
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.2;
+  overflow-wrap: break-word;  /* only break a word if it can't fit on its own line */
+}
+
+/* ---------- Roulette lock states ---------- */
+
+/*
+  Losers: drained of colour and faded. They still receive clicks (so the
+  cheating alert can fire), but show a "not allowed" cursor and no hover
+  highlight.
+*/
+.research-link.is-locked-out {
+  filter: grayscale(1);
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.research-link.is-locked-out:hover {
+  background: transparent;
+  color: var(--muted);
+}
+
+/* The winner: a pulsing ring of glow in its own colour, plus a die. */
+.research-link.is-winner {
+  color: var(--text);
+}
+
+.research-link.is-winner .site-tile {
+  /* A steady glow, in case the pulse is switched off (reduced motion). */
+  box-shadow: 0 0 0 3px var(--site-color), 0 0 14px var(--site-color);
+  animation: winner-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes winner-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--site-color), 0 0 8px  var(--site-color); }
+  50%      { box-shadow: 0 0 0 3px var(--site-color), 0 0 22px var(--site-color); }
+}
+
+.winner-badge {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  font-size: 16px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+/* ---------- Roulette button (top of the sidebar) ---------- */
+
+#roulette-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px 10px;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+#roulette-button:hover,
+#roulette-button:focus-visible {
+  background: var(--raised);
+}
+
+#roulette-button:focus-visible {
+  outline: 2px solid var(--teacher-bg);
+  outline-offset: -2px;
+}
+
+/*
+  The animated rainbow tile.
+
+  The trick: the gradient is painted 300% as wide as the tile, so only a
+  third of it shows at a time. Animating background-position then slides
+  that oversized rainbow back and forth behind the tile's "window".
+
+  These are the same eight colours as SITE_COLORS in settings.js. CSS
+  can't read a JS array, so they're repeated here -- if you change one
+  list, change the other.
+*/
+.roulette-tile {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #15171c;
+  background: linear-gradient(
+    135deg,
+    #ff5d5d, #ff9f43, #ffd23f, #3ddc84, #2ec5ff, #5b8cff, #b57bff, #ff6fd8, #ff5d5d
+  );
+  background-size: 300% 300%;
+  animation: rainbow-shift 6s ease-in-out infinite;
+  box-shadow: 0 0 14px rgba(181, 123, 255, 0.35);
+}
+
+@keyframes rainbow-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+
+#roulette-button .research-label {
+  font-weight: 600;
+}
+
+/* Spent: gray and still, until the page is refreshed. */
+#roulette-button:disabled {
+  cursor: not-allowed;
+  background: transparent;
+  opacity: 0.4;
+}
+
+#roulette-button:disabled .roulette-tile {
+  filter: grayscale(1);
+  animation: none;
+  box-shadow: none;
+}
+
+/* ---------- Roulette overlay ---------- */
+
+#roulette-dialog {
+  text-align: center;
+  padding: 26px 28px 24px;
+}
+
+#roulette-title {
+  margin: 0 0 18px;
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+/*
+  Each letter bobs up and down. research.js gives every letter a slightly
+  later animation-delay, so together they ripple like a wave.
+  display: inline-block is required: transforms don't apply to plain
+  inline elements.
+*/
+.roulette-letter {
+  display: inline-block;
+  text-shadow: 0 0 12px currentColor;   /* glow in the letter's own colour */
+  animation: letter-bob 1.4s ease-in-out infinite;
+}
+
+@keyframes letter-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
+}
+
+/*
+  The canvas's drawing resolution is set by research.js (sharper on
+  Retina screens); this sets how big it appears. aspect-ratio keeps it
+  square when narrow screens shrink the width.
+*/
+#roulette-canvas {
+  display: block;
+  margin: 0 auto;
+  width: min(320px, 72vw);
+  aspect-ratio: 1;
+}
+
+#roulette-result {
+  min-height: 1.5em;           /* reserve the line so nothing jumps */
+  margin: 16px 0 12px;
+  font-size: 18px;
+}
+
+#roulette-accept {
+  padding: 10px 26px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  color: #15171c;
+  background: linear-gradient(135deg, #ffd23f, #ff9f43);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(255, 159, 67, 0.4);
+}
+
+/*
+  Reserve the button's space even while it's hidden, so the dialog doesn't
+  jump taller when the result appears. The `hidden` attribute normally
+  means display: none (which removes the space); overriding it with
+  visibility: hidden keeps the space but makes the button invisible and
+  unclickable. research.js can still just toggle `.hidden`.
+*/
+#roulette-accept[hidden] {
+  display: inline-block;
+  visibility: hidden;
+}
+
+#roulette-accept:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* On narrow screens, shrink the title so it stays on one line. */
+@media (max-width: 480px) {
+  #roulette-title {
+    font-size: 22px;
+  }
+}
+
+/*
+  Respect the operating system's "reduce motion" setting: stop the
+  decorative animations. The wheel still spins, since that is the feature
+  itself rather than decoration.
+*/
+@media (prefers-reduced-motion: reduce) {
+  .roulette-tile,
+  .roulette-letter,
+  .research-link.is-winner .site-tile {
+    animation: none;
+  }
+}
