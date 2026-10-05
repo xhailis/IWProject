@@ -2,14 +2,16 @@
   research.js -- everything the Research Websites do on the page.
 
   Two parts:
-    1. SIDEBAR:   draw one "?" button per enabled site, and enforce the
-                  roulette lock (gray out the losers, block clicks on them).
-    2. ROULETTE:  the colourful button, the wheel overlay, the spin, and
+    1. TRAY:      draw one ABC block per enabled site in the wooden tray,
+                  and enforce the roulette lock: every compartment except
+                  the winner gets a sliding wooden lid, and tugging at a lid
+                  shows the "no cheating" note.
+    2. ROULETTE:  the pinwheel block, the wheel overlay, the spin, and
                   choosing the one site you're allowed to use.
 
   What it reads from settings.js (which must load first):
-    - appSettings.researchSites  the site list, and which ones are enabled
-    - SITE_COLORS                the palette, for the title's letters
+    - appSettings.researchSites  the site list: name, url, colour, letter,
+                                 and which ones are enabled
     - the "settings-changed" event, to know when to redraw
 
   It never modifies appSettings. The roulette lock below is kept here,
@@ -27,9 +29,23 @@ const CHEAT_MESSAGE =
 
 const NOT_ENOUGH_SITES_MESSAGE =
   "Research Roulette needs at least 2 research websites switched on. " +
-  "Turn more on in Settings (the ⚙ at the bottom left).";
+  "Turn more on in Settings (click the steel ball at the bottom of the tray).";
 
 const MIN_SITES_FOR_ROULETTE = 2;
+
+// How long the "no cheating" note stays up.
+const CHEAT_NOTE_MS = 5000;
+
+/*
+  The bright colours for the letters of "RESEARCH ROULETTE" in the wheel
+  overlay. These are the wheel's original colours, kept separate from the
+  blocks' paint (SITE_COLORS) so the overlay looks exactly as before --
+  the darker block paint would be hard to see on its dark background.
+*/
+const ROULETTE_TITLE_COLORS = [
+  "#ff5d5d", "#ff9f43", "#ffd23f", "#3ddc84",
+  "#2ec5ff", "#5b8cff", "#b57bff", "#ff6fd8",
+];
 
 // Spin feel. Longer duration or more turns = more suspense.
 const SPIN_DURATION_MS = 5500;
@@ -66,6 +82,7 @@ let animationFrameId = null;
 
 const researchSitesContainer = document.getElementById("research-sites");
 const rouletteButton = document.getElementById("roulette-button");
+const cheatNote = document.getElementById("cheat-note");
 const rouletteDialog = document.getElementById("roulette-dialog");
 const rouletteTitle = document.getElementById("roulette-title");
 const rouletteCanvas = document.getElementById("roulette-canvas");
@@ -77,7 +94,7 @@ const rouletteAcceptButton = document.getElementById("roulette-accept");
 const wheelContext = rouletteCanvas.getContext("2d");
 
 // ===========================================================================
-// 1. SIDEBAR
+// 1. TRAY
 // ===========================================================================
 
 function getEnabledSites() {
@@ -85,126 +102,204 @@ function getEnabledSites() {
 }
 
 /**
- * Rebuild the sidebar's site buttons from appSettings.
+ * Rebuild the tray's compartments from appSettings.
  *
- * Called once on load, and again on every "settings-changed" event and
- * whenever the roulette locks. Like the settings list, it rebuilds from
- * scratch rather than patching, which keeps the lock logic in one place:
- * each button's look is decided fresh in createSiteButton().
+ * Called once on load, on every "settings-changed" event, and when the
+ * roulette locks. It rebuilds from scratch rather than patching, which
+ * keeps the lock logic in one place: each compartment's look is decided
+ * fresh in createCompartment().
  */
 function renderResearchSites() {
   researchSitesContainer.replaceChildren();
 
   for (const site of getEnabledSites()) {
-    researchSitesContainer.appendChild(createSiteButton(site));
+    researchSitesContainer.appendChild(createCompartment(site));
   }
 
   updateRouletteButton();
 }
 
+/** An ABC block in the site's paint colour, showing its letter. */
+function createBlock(site) {
+  const block = document.createElement("span");
+  block.className = "block";
+  // The colour goes to CSS as the --c variable, which both the painted
+  // border and the letter use (see .block in style.css).
+  block.style.setProperty("--c", site.color);
+  block.setAttribute("aria-hidden", "true");
+  const glyph = document.createElement("span");
+  glyph.className = "glyph";
+  glyph.textContent = site.letter;
+  block.appendChild(glyph);
+  return block;
+}
+
 /**
- * Build one sidebar button:   [ ? ]
- *                             Name
- *
- * It is an <a> that opens the site in a new tab -- unless the roulette has
- * locked the user to a different site. See the comment at "LOCKED OUT".
+ * A sliding wooden lid for a closed compartment: the name carved in, and a
+ * finger notch on the side you'd pull from.
  */
-function createSiteButton(site) {
-  const link = document.createElement("a");
-  link.className = "research-link";
+function createLid(name) {
+  const lid = document.createElement("span");
+  lid.className = "lid";
+  lid.setAttribute("aria-hidden", "true");
+  const notch = document.createElement("span");
+  notch.className = "notch";
+  const carved = document.createElement("span");
+  carved.className = "carved";
+  carved.textContent = name;
+  lid.append(notch, carved);
+  return lid;
+}
 
-  const tile = document.createElement("span");
-  tile.className = "site-tile";
-  tile.textContent = "?";
-  tile.setAttribute("aria-hidden", "true");
-  /*
-    The colour is passed to CSS as a custom property rather than set
-    directly as background-color, because research.css needs it in more
-    than one place: the tile background AND the winner's glow.
-  */
-  link.style.setProperty("--site-color", site.color);
-
+/**
+ * Build one compartment:  [block]
+ *                          Name
+ *
+ * Normally it's an <a> that opens the site in a new tab. When the roulette
+ * has locked the tray to a different site, it becomes a closed
+ * compartment instead -- see "CLOSED" below.
+ */
+function createCompartment(site) {
   const label = document.createElement("span");
-  label.className = "research-label";
+  label.className = "cell-label";
   label.textContent = site.name;
 
-  link.append(tile, label);
+  const isClosed = lockedSiteId !== null && site.id !== lockedSiteId;
 
-  const isLocked = lockedSiteId !== null;
-  const isWinner = site.id === lockedSiteId;
-
-  if (isLocked && !isWinner) {
+  if (isClosed) {
     /*
-      LOCKED OUT. We deliberately do NOT give this link an href.
+      CLOSED. This is a plain <div>, not a link, and it has no href at all.
+      Blocking a link's click alone would leave loopholes: middle-click,
+      Cmd/Ctrl+click and right-click -> "Open in New Tab" all open a link
+      without a normal click. With no link, there's nothing to open.
 
-      Blocking the click with preventDefault() alone would leave loopholes:
-      middle-click, Cmd/Ctrl+click and right-click -> "Open in New Tab"
-      all open a link without going through a normal click. A link with
-      no href has nothing to open, so all of those are closed at once.
-      The click listener further down still fires, which is what shows
-      the cheating alert.
+      role="button" + tabindex="0" still let keyboard users reach it and
+      "try" the lid (see the keydown listener further down).
     */
-    link.classList.add("is-locked-out");
-    link.setAttribute("aria-disabled", "true");
-    link.title = site.name + " (locked by the Research Roulette)";
-    return link;
+    const cell = document.createElement("div");
+    cell.className = "cell lidded";
+    cell.setAttribute("role", "button");
+    cell.tabIndex = 0;
+    cell.setAttribute("aria-disabled", "true");
+    cell.setAttribute("aria-label", site.name + " (closed by the Research Roulette)");
+    cell.append(createBlock(site), label, createLid(site.name));
+    return cell;
   }
 
+  const link = document.createElement("a");
+  link.className = "cell";
   link.href = site.url;
-  // New tab, so the conversation in this tab survives. See the
-  // noopener/noreferrer note from before: the new tab gets no handle back
-  // to this page.
+  // New tab, so the conversation in this tab survives. noopener/noreferrer:
+  // the new tab gets no handle back to this page.
   link.target = "_blank";
   link.rel = "noopener noreferrer";
   link.title = "Open " + site.name;
+  link.append(createBlock(site), label);
+  return link;
+}
 
-  if (isWinner) {
-    link.classList.add("is-winner");
-    link.title = site.name + " — chosen by the Research Roulette";
+// ---------------------------------------------------------------------------
+// Tugging at a closed lid
+// ---------------------------------------------------------------------------
 
-    const badge = document.createElement("span");
-    badge.className = "winner-badge";
-    badge.textContent = "🎲";   // 🎲
-    badge.setAttribute("aria-hidden", "true");
-    tile.appendChild(badge);
+/**
+ * The lid tries to slide open, catches, and snaps shut (the "rattle"
+ * animation in research.css), and the "no cheating" note pops up beside it.
+ */
+function tugLid(cell) {
+  // Removing and re-adding the class restarts the animation if you click
+  // again mid-rattle. Reading offsetWidth in between forces the browser to
+  // notice the class was gone.
+  cell.classList.remove("rattle");
+  void cell.offsetWidth;
+  cell.classList.add("rattle");
+  showCheatNote(cell);
+}
+
+/**
+ * Show the paper note just to the right of `cell`, vertically centred on
+ * it but kept inside the window. It hides itself after CHEAT_NOTE_MS, or
+ * when clicked.
+ */
+function showCheatNote(cell) {
+  cheatNote.textContent = CHEAT_MESSAGE;
+  cheatNote.hidden = false;
+
+  const cellBox = cell.getBoundingClientRect();
+  const noteBox = cheatNote.getBoundingClientRect();
+  const fitsBeside = cellBox.right + 18 + noteBox.width <= window.innerWidth - 12;
+
+  if (fitsBeside) {
+    // Beside the tray, vertically centred on the compartment but kept on screen.
+    const cellMiddle = cellBox.top + cellBox.height / 2;
+    const wantedTop = cellMiddle - noteBox.height / 2;
+    const top = Math.max(12, Math.min(wantedTop, window.innerHeight - noteBox.height - 12));
+    cheatNote.style.left = (cellBox.right + 18) + "px";
+    cheatNote.style.top = top + "px";
+    // Point the note's little tail at the compartment, even when the note
+    // had to be nudged up or down to stay on screen.
+    cheatNote.style.setProperty("--tail-y", (cellMiddle - top) + "px");
+    cheatNote.classList.remove("below");
+  } else {
+    // Narrow screens (the tray is a row across the top): drop it underneath.
+    const left = Math.max(12, Math.min(cellBox.left, window.innerWidth - noteBox.width - 12));
+    cheatNote.style.left = left + "px";
+    cheatNote.style.top = (cellBox.bottom + 14) + "px";
+    cheatNote.classList.add("below");
   }
 
-  return link;
+  clearTimeout(showCheatNote.timer);
+  showCheatNote.timer = setTimeout(hideCheatNote, CHEAT_NOTE_MS);
+}
+
+function hideCheatNote() {
+  cheatNote.hidden = true;
 }
 
 /*
   Event delegation: ONE listener on the container catches clicks on every
-  button inside it, because clicks "bubble" up from the clicked element
-  through its parents. That matters here because the buttons are thrown
-  away and rebuilt on every render -- a listener attached to each button
-  would have to be re-attached every time, whereas the container itself
-  is never replaced.
-
-  closest(".research-link") walks up from whatever was actually clicked
-  (maybe the "?" or the label text) to the button that contains it.
+  compartment inside it, because clicks "bubble" up from the clicked element
+  through its parents. The compartments are thrown away and rebuilt on
+  every render, but the container never is, so the listener never needs
+  re-attaching. closest(".lidded") walks up from whatever was actually
+  clicked (the lid, the notch, the carved name) to the compartment.
 */
 researchSitesContainer.addEventListener("click", (event) => {
-  const link = event.target.closest(".research-link");
-  if (link && link.classList.contains("is-locked-out")) {
-    event.preventDefault();
-    alert(CHEAT_MESSAGE);
+  const closed = event.target.closest(".lidded");
+  if (closed) tugLid(closed);
+});
+researchSitesContainer.addEventListener("keydown", (event) => {
+  const closed = event.target.closest(".lidded");
+  if (closed && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();          // stop the space bar scrolling the page
+    tugLid(closed);
   }
 });
+// Tidy up the class when the rattle ends, so it can play again next time.
+researchSitesContainer.addEventListener("animationend", (event) => {
+  const cell = event.target.closest(".lidded");
+  if (cell) cell.classList.remove("rattle");
+});
+cheatNote.addEventListener("click", hideCheatNote);
 
 // ===========================================================================
 // 2. ROULETTE
 // ===========================================================================
 
 /**
- * The roulette can be spun once per page load. After that the button stays
- * disabled (grayed out by research.css) until a refresh.
+ * The roulette can be spun once per page load. After that its compartment
+ * gets a lid too -- it's spent until a refresh.
  */
 function updateRouletteButton() {
   const alreadySpun = lockedSiteId !== null;
-  rouletteButton.disabled = alreadySpun;
+  rouletteButton.classList.toggle("lidded", alreadySpun);
+  rouletteButton.setAttribute("aria-disabled", alreadySpun ? "true" : "false");
   rouletteButton.title = alreadySpun
     ? "Lady luck has spoken for this session."
     : "Spin the Research Roulette";
+
+  const hasLid = rouletteButton.querySelector(".lid") !== null;
+  if (alreadySpun && !hasLid) rouletteButton.appendChild(createLid("Roulette"));
 }
 
 /**
@@ -230,7 +325,7 @@ function colorizeRouletteTitle() {
     letter.className = "roulette-letter";
     letter.textContent = character;
     letter.setAttribute("aria-hidden", "true");
-    letter.style.color = SITE_COLORS[letterNumber % SITE_COLORS.length];
+    letter.style.color = ROULETTE_TITLE_COLORS[letterNumber % ROULETTE_TITLE_COLORS.length];
     // Staggered delays turn one bobbing animation into a wave (research.css).
     letter.style.animationDelay = (letterNumber * 0.07) + "s";
     rouletteTitle.appendChild(letter);
@@ -258,11 +353,30 @@ function sizeCanvas() {
   wheelContext.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 }
 
-/** Read a colour variable from style.css so the canvas matches the theme. */
+/**
+ * Read a colour variable so the canvas matches the overlay around it.
+ * It reads from the roulette dialog itself, because research.css gives the
+ * dialog its own (dark) colour variables, separate from the wooden desk's.
+ */
 function themeColor(variableName) {
-  return getComputedStyle(document.documentElement)
+  return getComputedStyle(rouletteDialog)
     .getPropertyValue(variableName)
     .trim();
+}
+
+/**
+ * Dark or white text, whichever reads better on a slice of colour `hex`.
+ *
+ * The slices use the blocks' paint, which ranges from light (orange) to
+ * dark (blue, brown). This uses the standard "relative luminance" formula
+ * (how bright a colour looks to the eye -- green counts most, blue least)
+ * and picks white text for dark slices, dark text for light ones.
+ */
+function textColorOn(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return luminance > 0.22 ? "#15171c" : "#ffffff";
 }
 
 /**
@@ -321,7 +435,7 @@ function drawWheel() {
     ctx.save();
     ctx.translate(center, center);
     ctx.rotate(startAngle + sliceAngle / 2);
-    ctx.fillStyle = "#15171c";                // dark text on light slices
+    ctx.fillStyle = textColorOn(site.color);  // dark text on light slices, white on dark
     ctx.font = "700 15px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
@@ -536,7 +650,11 @@ function lockInWinner() {
 // ---------------------------------------------------------------------------
 
 rouletteButton.addEventListener("click", () => {
-  if (lockedSiteId !== null) return;    // already spun this session
+  // Already spun this session: the roulette's compartment has a lid now.
+  if (lockedSiteId !== null) {
+    tugLid(rouletteButton);
+    return;
+  }
 
   if (getEnabledSites().length < MIN_SITES_FOR_ROULETTE) {
     alert(NOT_ENOUGH_SITES_MESSAGE);
@@ -559,7 +677,10 @@ rouletteDialog.addEventListener("cancel", (event) => {
 // "close" fires however the dialog closed.
 rouletteDialog.addEventListener("close", lockInWinner);
 
-// Redraw the sidebar whenever the settings change.
+// Let the roulette's lid rattle again next time it's tugged.
+rouletteButton.addEventListener("animationend", () => rouletteButton.classList.remove("rattle"));
+
+// Redraw the tray whenever the settings change.
 document.addEventListener("settings-changed", renderResearchSites);
 
 // ---------------------------------------------------------------------------

@@ -1,13 +1,17 @@
 /*
-  chat.js -- everything the browser does.
+  chat.js -- the conversation with Noa.
 
-  Two responsibilities:
+  Responsibilities:
     1. Keep the conversation history (in a plain array, in memory).
-    2. Draw messages and talk to Flask.
+    2. Draw messages on the magnetic board and talk to Flask.
+    3. Start over when the board is fully wiped: eraser.js announces that
+       with an "endConvo" event, and this file listens for it.
 
-  There is no framework and no state library because the entire state of
-  this app is one array and one boolean. Reaching for anything more would
-  add concepts without removing work.
+  chat.js never talks to eraser.js directly (and vice versa). The eraser
+  only knows "the board was wiped end to end"; what that MEANS for the
+  conversation is decided here. That keeps each file about one thing, the
+  same way settings.js announces "settings-changed" without knowing who
+  listens.
 */
 
 // ---------------------------------------------------------------------------
@@ -15,21 +19,47 @@
 // ---------------------------------------------------------------------------
 
 /*
-  The conversation, in exactly the shape the backend (and the OpenAI API)
+  The conversation, in exactly the shape the backend (and the AI API)
   expects: [{role: "user"|"assistant", content: "..."}].
 
   Storing it in the API's own format means we never have to translate
   between a "UI message" type and an "API message" type -- we just POST the
-  array as-is. Because it's an ordinary variable, refreshing the page wipes
-  it, which is the intended behaviour for now.
+  array as-is. Refreshing the page wipes it.
 
-  Note the vocabulary split: the API calls them user/assistant, the UI calls
-  them Teacher/Student. The mapping lives in exactly one place (addMessage).
+  Note the vocabulary split: the API says user/assistant, the page says
+  You/Noa. The mapping lives in exactly one place (addMessage).
+
+  It stays `const` (always the same array) even when a conversation ends:
+  endConversation() empties it in place rather than replacing it.
 */
 const conversation = [];
 
+/*
+  The thread that was on the board when it was last wiped end to end.
+  Only the most recent one is kept; the next full wipe replaces it.
+  Nothing reads this yet -- it's there to be used later.
+*/
+let lastEndedConversation = null;
+
+/*
+  Counts conversations. It goes up every time one ends, and each request
+  to Noa remembers the number it started under. If a reply arrives after
+  the board was wiped, the numbers no longer match and the reply is
+  dropped -- otherwise an answer from the old conversation would appear
+  on the fresh board.
+*/
+let conversationNumber = 1;
+
 // Guards against double-sending while a request is in flight.
 let waitingForReply = false;
+
+// The line Noa "draws" on an empty board. Drawn by the page only, never
+// added to `conversation` -- putting words in the model's mouth would
+// quietly change how it behaves on the first real turn.
+const GREETING = "What do you want to explore today?";
+
+// How long after a full wipe before the greeting reappears on the board.
+const GREETING_DELAY_MS = 400;
 
 // ---------------------------------------------------------------------------
 // Element references
@@ -46,15 +76,15 @@ const sendButton = document.getElementById("send-button");
 // ---------------------------------------------------------------------------
 
 /**
- * Append one message bubble to the chat and scroll to it.
+ * Draw one message on the board and scroll to it.
  *
- * @param {string} role - "teacher", "student", or "error" (CSS class names).
+ * @param {string} role - "teacher" (you), "student" (Noa), or "error".
+ *                        These are also the CSS class names.
  * @param {string} text - the message body.
  * @returns {HTMLElement} the element, so callers can remove or update it.
  *
- * Returning the element is what makes the typing indicator simple: we add a
- * placeholder bubble, hold on to the reference, and swap its contents when
- * the real answer arrives -- no id lookups, no searching the DOM.
+ * The text goes into a `.stipple` span, which is what gives it the dotted
+ * "magnetic ink" look (see style.css).
  */
 function addMessage(role, text) {
   const wrapper = document.createElement("div");
@@ -64,9 +94,10 @@ function addMessage(role, text) {
   label.className = "label";
   label.textContent =
     role === "teacher" ? "You" :
-    role === "student" ? "Noa" : "Error";
+    role === "student" ? "Noa" : "Oops";
 
-  const body = document.createElement("div");
+  const body = document.createElement("span");
+  body.className = "stipple";
   /*
     textContent, never innerHTML. The AI's reply is untrusted text; assigning
     it to innerHTML would let a response containing <script> or an onerror
@@ -74,8 +105,7 @@ function addMessage(role, text) {
   */
   body.textContent = text;
 
-  wrapper.appendChild(label);
-  wrapper.appendChild(body);
+  wrapper.append(label, body);
   chatEl.appendChild(wrapper);
 
   scrollToBottom();
@@ -83,19 +113,23 @@ function addMessage(role, text) {
 }
 
 /**
- * Add the animated "..." bubble and return it so it can be replaced later.
- * This one does use innerHTML, but with a fixed literal string we wrote --
- * no external data is involved, so there is nothing to inject.
+ * Add Noa's "thinking" bubble and return it so it can be removed later.
+ * innerHTML is fine here: it's a fixed string we wrote, with no outside
+ * data in it.
  */
 function addThinkingBubble() {
   const wrapper = document.createElement("div");
   wrapper.className = "message student";
   wrapper.innerHTML =
     '<span class="label">Noa</span>' +
-    '<div class="thinking"><span></span><span></span><span></span></div>';
+    '<span class="thinking"><span></span><span></span><span></span></span>';
   chatEl.appendChild(wrapper);
   scrollToBottom();
   return wrapper;
+}
+
+function drawGreeting() {
+  addMessage("student", GREETING);
 }
 
 function scrollToBottom() {
@@ -104,7 +138,7 @@ function scrollToBottom() {
   chatEl.scrollTop = chatEl.scrollHeight;
 }
 
-/** Enable/disable the controls so you can't send while the student thinks. */
+/** Enable/disable the controls so you can't send while Noa is thinking. */
 function setWaiting(isWaiting) {
   waitingForReply = isWaiting;
   sendButton.disabled = isWaiting;
@@ -117,11 +151,10 @@ function setWaiting(isWaiting) {
 // ---------------------------------------------------------------------------
 
 /**
- * The main flow: show the teacher's message, ask the server, show the reply.
+ * The main flow: show your message, ask the server, show Noa's reply.
  *
- * It's declared `async` so the network call can be written as a straight
- * sequence with `await` instead of a chain of .then() callbacks -- the code
- * then reads in the same order the steps actually happen.
+ * It's `async` so the network call reads as a straight sequence with
+ * `await`, in the same order the steps actually happen.
  */
 async function sendMessage() {
   const text = inputEl.value.trim();
@@ -129,8 +162,11 @@ async function sendMessage() {
   // Nothing to send, or a request is already running.
   if (!text || waitingForReply) return;
 
-  // 1. Show it and record it immediately, so the UI feels instant and the
-  //    history is correct even if the request later fails.
+  // Which conversation this request belongs to (see conversationNumber).
+  const sentDuring = conversationNumber;
+
+  // 1. Show it and record it immediately, so the page feels instant and
+  //    the history is right even if the request later fails.
   addMessage("teacher", text);
   conversation.push({ role: "user", content: text });
 
@@ -140,8 +176,8 @@ async function sendMessage() {
 
   try {
     // 2. POST the whole conversation. The server is stateless, so the full
-    //    history goes over the wire every time -- that is what lets the
-    //    student remember what you taught it three messages ago.
+    //    history goes over the wire every time -- that's how Noa remembers
+    //    what you said three messages ago.
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -150,37 +186,66 @@ async function sendMessage() {
 
     const data = await response.json();
 
-    // 3. Remove the placeholder before drawing the outcome.
+    // 3. Remove the placeholder. (If the eraser already wiped it, remove()
+    //    on a detached element simply does nothing.)
     thinkingBubble.remove();
+
+    // The board was wiped while we waited: this reply belongs to a
+    // conversation that no longer exists, so drop it.
+    if (sentDuring !== conversationNumber) return;
 
     /*
       fetch only rejects on a network-level failure; an HTTP 500 still
-      resolves successfully. So we have to check response.ok ourselves --
-      this is the single most common gotcha with fetch.
+      resolves successfully. So we check response.ok ourselves -- the single
+      most common gotcha with fetch.
     */
     if (!response.ok) {
       addMessage("error", data.error || "Something went wrong.");
-      // The failed turn is rolled back so the next attempt doesn't send the
-      // same question twice in the history.
+      // Roll back the failed turn so a retry doesn't send it twice.
       conversation.pop();
       return;
     }
 
-    // 4. Success: show it and remember it as the assistant's turn.
+    // 4. Success: show it and remember it as Noa's turn.
     addMessage("student", data.reply);
     conversation.push({ role: "assistant", content: data.reply });
 
   } catch (error) {
-    // Reached when the server is down or the connection dropped -- i.e.
-    // there was never a response to inspect.
+    // The server is down or the connection dropped: there was never a
+    // response to inspect.
     thinkingBubble.remove();
+    if (sentDuring !== conversationNumber) return;
     addMessage("error", "Could not reach the server. Is it still running?");
     conversation.pop();
 
   } finally {
-    // `finally` runs on every path, so the UI can never get stuck disabled.
+    // `finally` runs on every path, so the controls can never stay stuck.
     setWaiting(false);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Ending a conversation
+// ---------------------------------------------------------------------------
+
+/**
+ * Runs when eraser.js reports the board was wiped end to end.
+ *
+ * Partial wipes never reach this function: they only hide messages
+ * visually, and Noa keeps remembering them.
+ */
+function endConversation() {
+  // Keep a copy of the finished thread. slice() copies the array, because
+  // the very next line empties the original.
+  lastEndedConversation = conversation.slice();
+  conversation.length = 0;          // empty the same array in place
+  conversationNumber += 1;          // any reply still on its way gets dropped
+
+  // The eraser has already cleared the board; make sure nothing is left
+  // (e.g. a thinking bubble drawn a split second later), then let Noa
+  // "draw" the opening line again on the fresh board.
+  chatEl.replaceChildren();
+  setTimeout(drawGreeting, GREETING_DELAY_MS);
 }
 
 // ---------------------------------------------------------------------------
@@ -189,8 +254,8 @@ async function sendMessage() {
 
 /*
   Listening on the form's submit event rather than the button's click covers
-  both ways of submitting at once (clicking Send, and the browser's built-in
-  Enter-submits behaviour). preventDefault stops the page from reloading.
+  both ways of submitting at once (clicking the stylus, and the browser's
+  built-in Enter-submits behaviour). preventDefault stops the page reloading.
 */
 formEl.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -208,7 +273,11 @@ inputEl.addEventListener("keydown", (event) => {
   }
 });
 
-// A greeting drawn purely in the UI. It is deliberately NOT pushed into
-// `conversation`, because the AI didn't write it -- putting words in the
-// model's mouth would quietly change how it behaves on the first real turn.
-addMessage("student", "What do you want to explore today?");
+// eraser.js dispatches this on `document` when the board is wiped end to end.
+document.addEventListener("endConvo", endConversation);
+
+// ---------------------------------------------------------------------------
+// Start-up
+// ---------------------------------------------------------------------------
+
+drawGreeting();

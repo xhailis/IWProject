@@ -1,0 +1,47 @@
+/*
+  eraser.css -- the eraser rail along the bottom of the magnetic board,
+  its yellow knob, and the light "magnet bar" that sweeps across the
+  screen while you drag. The behaviour is in eraser.js.
+*/
+
+.eraser-rail {
+  position: relative;
+  flex: none;
+  margin-top: 12px;
+  height: 22px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #ffffff, var(--plastic-white) 60%, #dcd8d0);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.2);
+}
+
+/* the knob: eraser.js sets its `left` as you drag, and leaves it there */
+.eraser-knob {
+  position: absolute; left: 0; top: -5px;
+  width: 34px; height: 32px;
+  padding: 0; border: none;
+  border-radius: 12px;
+  background: radial-gradient(circle at 35% 30%, #ffe58a, var(--stylus) 55%, var(--stylus-dark));
+  box-shadow: 0 3px 0 #b8840a, 0 5px 6px rgba(0,0,0,.25);
+  cursor: grab;
+  touch-action: none;            /* on touch screens, dragging moves the knob instead of the page */
+}
+.eraser-knob:active { cursor: grabbing; }
+.eraser-knob::after {            /* grip ridges */
+  content: ""; position: absolute; left: 10px; right: 10px; top: 9px; bottom: 11px;
+  background: repeating-linear-gradient(90deg, rgba(150,100,0,.45) 0 2px, transparent 2px 5px);
+}
+
+/*
+  The magnet bar: a soft vertical band of light at the knob's position,
+  shown only while dragging. It sits in .screen-wrap (not in the scrolling
+  #chat), so it covers the visible screen no matter how far it's scrolled.
+*/
+.sweep {
+  position: absolute; top: 0; bottom: 0; left: 0;
+  width: 26px; margin-left: -13px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.75) 45%, rgba(255,255,255,.75) 55%, transparent);
+  pointer-events: none;          /* never blocks clicks on the messages */
+  opacity: 0;
+  transition: opacity .15s;
+}
+.sweep.on { opacity: 1; }

@@ -1,0 +1,118 @@
+/*
+  pinball.css -- the two spring platforms at the bottom of the research
+  tray, their push buttons, and the steel settings ball.
+  The motion itself is in pinball.js; these are the parts and their pops.
+*/
+
+/* ---------- The floor ---------- */
+
+.floor {
+  margin-top: auto;              /* pushed to the bottom of the tray's flex column */
+  position: relative;
+  flex: none;
+  height: 58px;
+  border-radius: 8px;
+  background: rgba(90,55,20,.14);
+  box-shadow: inset 0 3px 6px rgba(70,40,12,.45);
+}
+
+/* the two wooden platforms, side by side with a small gap between */
+.platform {
+  position: absolute; top: 14px;
+  width: calc(50% - 7px); height: 14px;
+  border-radius: 4px;
+  background: var(--grain-h), linear-gradient(180deg, #f3dcaf, #deb67a);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.6),
+    0 3px 0 var(--wood-edge),
+    0 5px 5px rgba(50,28,6,.35);
+  z-index: 2;
+}
+.platform.left  { left: 4px; }
+.platform.right { right: 4px; }
+
+/* the springs under them: stripes drawn with a repeating gradient */
+.pspring {
+  position: absolute; bottom: 0;
+  width: 14px; height: 30px;           /* platform bottom (28px) to floor bottom (58px) */
+  transform-origin: bottom center;     /* stretch upward from the floor */
+  background: repeating-linear-gradient(170deg, #d9d9d9 0 2px, #7d7d7d 2px 4px, transparent 4px 7px);
+  border-left: 2px solid rgba(90,90,90,.5);
+  border-right: 2px solid rgba(90,90,90,.5);
+}
+.pspring.left  { left: calc(25% - 5px); }
+.pspring.right { right: calc(25% - 5px); }
+
+/*
+  A pop: the platform shoots up 28px, holds for a moment, and settles back;
+  the spring stretches to match (30px -> 58px is a scaleY of 1.93).
+  pinball.js adds the "pop" class to both; the curve starts fast, like a
+  spring letting go.
+*/
+.platform.pop { animation: platform-pop .38s cubic-bezier(.2,.9,.3,1); }
+.pspring.pop  { animation: spring-pop  .38s cubic-bezier(.2,.9,.3,1); }
+@keyframes platform-pop {
+  0%   { transform: translateY(0); }
+  22%  { transform: translateY(-28px); }
+  42%  { transform: translateY(-28px); }
+  100% { transform: translateY(0); }
+}
+@keyframes spring-pop {
+  0%   { transform: scaleY(1); }
+  22%  { transform: scaleY(1.93); }
+  42%  { transform: scaleY(1.93); }
+  100% { transform: scaleY(1); }
+}
+
+/* ---------- The push buttons, poking out below the tray ---------- */
+
+.pop-button {
+  position: absolute; bottom: -25px;
+  width: 34px; height: 25px;
+  padding: 0; border: none;
+  border-radius: 0 0 17px 17px;
+  background: radial-gradient(circle at 40% 70%, rgba(255,255,255,.45), transparent 45%), var(--k);
+  box-shadow: 0 4px 0 rgba(0,0,0,.25), 0 6px 6px rgba(50,28,6,.35);
+  cursor: pointer;
+  transition: transform .06s, box-shadow .06s;
+}
+.pop-button.left  { left: calc(25% - 15px);  --k: var(--red); }
+.pop-button.right { right: calc(25% - 15px); --k: var(--blue); }
+.pop-button:active { transform: translateY(-5px); box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+
+/* ---------- The ball ---------- */
+/*
+  Positioned at the tray's top-left corner; pinball.js moves it with a
+  transform every frame (transforms are cheap for the browser to animate).
+  z-index keeps it above the blocks it rolls over.
+*/
+.ball {
+  position: absolute; left: 0; top: 0;
+  z-index: 5;
+  width: 38px; height: 38px;
+  padding: 0; border: none; border-radius: 50%;
+  display: grid; place-items: center;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0 8%, #dcdfe3 22%, #9aa1a8 55%, #5b6168 80%, #3e4348);
+  box-shadow: 0 6px 10px rgba(30,18,6,.45);
+  color: rgba(40,44,48,.85);
+  font-size: 22px; line-height: 1;
+  text-shadow: 0 1px 0 rgba(255,255,255,.45);
+  cursor: pointer;
+  will-change: transform;
+}
+/* higher in the air = a softer, further shadow */
+.ball.flying { box-shadow: 0 14px 16px rgba(30,18,6,.35); }
+.ball:focus-visible { outline: 3px solid var(--mag-you); outline-offset: 3px; }
+
+/* ---------- Narrow screens ---------- */
+/* No room to bounce: hide the floor, and the ball becomes a plain button
+   at the end of the tray's row. */
+@media (max-width: 760px) {
+  .floor { display: none; }
+  .ball {
+    position: static;
+    align-self: center;
+    flex: none;
+    margin: 0 8px;
+  }
+}

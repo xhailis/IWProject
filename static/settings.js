@@ -4,7 +4,9 @@
   Two jobs:
     1. DATA:  hold the settings in one global object, `appSettings`, and be
               the only code that changes it.
-    2. UI:    run the Settings overlay (the gear button's dialog).
+    2. UI:    run the Settings overlay (the wooden busy board). It opens
+              through openSettings(), which pinball.js calls when the
+              steel ball is clicked.
 
   How other files use this one
   ----------------------------
@@ -26,8 +28,8 @@
   Nothing here is saved: a page refresh rebuilds `appSettings` from the
   defaults in settings.py.
 
-  Must be loaded BEFORE research.js, which reads `appSettings` as soon as
-  it runs.
+  Must be loaded BEFORE research.js and pinball.js: research.js reads
+  `appSettings` as soon as it runs, and pinball.js calls openSettings().
 */
 
 // ---------------------------------------------------------------------------
@@ -35,25 +37,25 @@
 // ---------------------------------------------------------------------------
 
 /*
-  The colours handed out to research sites, in order: the 1st site gets
-  red, the 2nd orange, and so on, wrapping around after 8. They are all
-  fairly light so that dark text ("?" on tiles, names on the roulette
-  wheel) is readable on every one of them -- including yellow, where white
-  text would not be.
+  The paint colours for the research sites' ABC blocks, handed out in
+  order: the 1st site gets red, the 2nd blue, and so on, wrapping around
+  after 8. Yellow is left out on purpose: a yellow letter on light wood is
+  too faint to read.
 
-  research.js also reads this list, for the roulette title's letters.
-  If you change these, also update the rainbow gradient on the roulette
-  button in research.css so the two still match.
+  These are plain hex strings (not CSS variables) because research.js also
+  paints them onto the roulette wheel's <canvas>, and a canvas can't read
+  CSS variables. The first five match --red, --blue, --green, --orange and
+  --purple in style.css; if you change one, change both.
 */
 const SITE_COLORS = [
-  "#ff5d5d",  // red
-  "#ff9f43",  // orange
-  "#ffd23f",  // yellow
-  "#3ddc84",  // green
-  "#2ec5ff",  // cyan
-  "#5b8cff",  // blue
-  "#b57bff",  // purple
-  "#ff6fd8",  // pink
+  "#d8443a",  // red
+  "#2f6db3",  // blue
+  "#3a9a57",  // green
+  "#ee7a2b",  // orange
+  "#7c55b6",  // purple
+  "#1f8a8a",  // teal
+  "#c8418a",  // pink
+  "#8a5a2b",  // brown
 ];
 
 // ---------------------------------------------------------------------------
@@ -77,7 +79,18 @@ const SITE_COLORS = [
 let nextSiteId = 1;
 let nextColorIndex = 0;
 
-/** Create a new site object with a fresh id and the next palette colour. */
+/**
+ * The letter painted on a site's block: the first letter or digit of its
+ * name ("3Blue1Brown" -> "3"), or "?" if the name has neither.
+ * \p{L} and \p{N} mean "any letter" and "any digit" in any alphabet; the
+ * `u` flag at the end is what makes them work.
+ */
+function blockLetterFor(name) {
+  const match = name.match(/[\p{L}\p{N}]/u);
+  return match ? match[0].toUpperCase() : "?";
+}
+
+/** Create a new site object with a fresh id, paint colour and block letter. */
 function createSite(name, url) {
   const site = {
     id: nextSiteId,
@@ -85,6 +98,7 @@ function createSite(name, url) {
     url: url,
     enabled: true,
     color: SITE_COLORS[nextColorIndex % SITE_COLORS.length],
+    letter: blockLetterFor(name),
   };
   nextSiteId += 1;
   nextColorIndex += 1;
@@ -223,10 +237,9 @@ function normalizeUrl(rawText) {
 }
 
 // ---------------------------------------------------------------------------
-// The Settings overlay
+// The Settings overlay: a wooden busy board
 // ---------------------------------------------------------------------------
 
-const settingsButton = document.getElementById("settings-button");
 const settingsDialog = document.getElementById("settings-dialog");
 const settingsCloseButton = document.getElementById("settings-close");
 const settingsSiteList = document.getElementById("settings-site-list");
@@ -236,24 +249,36 @@ const newSiteUrlInput = document.getElementById("new-site-url");
 const addSiteError = document.getElementById("add-site-error");
 
 /**
- * Rebuild the list of sites inside the overlay from appSettings.
+ * Bring the list of rows in line with appSettings.
  *
- * "Throw it all away and rebuild" is simpler than finding and patching the
- * one row that changed, and at a handful of rows it's instant.
+ * Two cases:
+ *   - The same sites as before (only on/off changed): just update each
+ *     row in place. Rebuilding would restart the rows from scratch, and the
+ *     bead you just flicked would jump to its new spot instead of sliding.
+ *   - Sites were added or removed: throw the rows away and rebuild. At a
+ *     handful of rows that's instant, and far simpler than patching.
  *
- * The one cost of rebuilding is that whatever had keyboard focus (say, a
- * switch you just toggled with the space bar) gets destroyed and replaced.
- * So we remember the focused element's id and focus its replacement
- * afterwards -- every switch has a stable id based on its site's id.
+ * The list's `dataset.siteIds` remembers which site ids the current rows
+ * were built for, which is how we tell the two cases apart.
  */
 function renderSettingsSiteList() {
-  const focusedId = document.activeElement ? document.activeElement.id : "";
+  const siteIds = appSettings.researchSites.map((site) => site.id).join(",");
 
-  settingsSiteList.replaceChildren();   // remove all existing rows
+  if (settingsSiteList.dataset.siteIds === siteIds) {
+    for (const row of settingsSiteList.querySelectorAll(".site-row")) {
+      const site = findSite(Number(row.dataset.siteId));
+      row.classList.toggle("off", !site.enabled);
+      row.querySelector("input").checked = site.enabled;
+    }
+    return;
+  }
+
+  settingsSiteList.dataset.siteIds = siteIds;
+  settingsSiteList.replaceChildren();
 
   if (appSettings.researchSites.length === 0) {
     const emptyNote = document.createElement("li");
-    emptyNote.className = "settings-empty";
+    emptyNote.className = "site-rows-empty";
     emptyNote.textContent = "No research websites. Add one below.";
     settingsSiteList.appendChild(emptyNote);
   }
@@ -261,15 +286,10 @@ function renderSettingsSiteList() {
   for (const site of appSettings.researchSites) {
     settingsSiteList.appendChild(createSettingsRow(site));
   }
-
-  if (focusedId) {
-    const replacement = document.getElementById(focusedId);
-    if (replacement) replacement.focus();
-  }
 }
 
 /**
- * Build one row:  [?] Name / url   [switch]  [✕]
+ * Build one row:   [block]  Name / url   off o---● on   (✕)
  *
  * Every piece of user-supplied text is set with textContent, never
  * innerHTML, so a site named "<img src=x onerror=...>" is shown literally
@@ -277,65 +297,80 @@ function renderSettingsSiteList() {
  */
 function createSettingsRow(site) {
   const row = document.createElement("li");
-  row.className = "settings-site-row";
+  row.className = "site-row" + (site.enabled ? "" : " off");
+  row.dataset.siteId = site.id;
 
   /*
-    A small colour swatch with a "?", echoing the sidebar tile. It's built
-    here with its own class rather than borrowing research.js's tile
-    function, so that settings.js never depends on research.js -- the
-    dependency only runs the other way. Three lines of duplication is a
-    fair price for that.
+    A small copy of the site's ABC block. It's built here rather than
+    borrowed from research.js so settings.js never depends on research.js
+    -- the dependency only runs the other way. The block's look itself is
+    shared, in style.css.
   */
-  const swatch = document.createElement("span");
-  swatch.className = "settings-swatch";
-  swatch.style.backgroundColor = site.color;
-  swatch.textContent = "?";
-  swatch.setAttribute("aria-hidden", "true");
+  const block = document.createElement("span");
+  block.className = "block mini";
+  block.style.setProperty("--c", site.color);
+  block.setAttribute("aria-hidden", "true");
+  const glyph = document.createElement("span");
+  glyph.className = "glyph";
+  glyph.textContent = site.letter;
+  block.appendChild(glyph);
 
   const text = document.createElement("div");
-  text.className = "settings-site-text";
+  text.className = "site-text";
   const name = document.createElement("span");
-  name.className = "settings-site-name";
+  name.className = "site-name";
   name.textContent = site.name;
   const url = document.createElement("span");
-  url.className = "settings-site-url";
+  url.className = "site-url";
   url.textContent = site.url;
   text.append(name, url);
 
   /*
-    The switch is a real <input type="checkbox"> underneath, so it keeps
-    everything a checkbox already knows how to do: clicking, the space
-    bar, being read out by screen readers. role="switch" tells assistive
-    tech to announce it as on/off rather than checked/unchecked. The
-    sliding pill is pure CSS drawn on the <span> after it (settings.css).
-    Wrapping both in a <label> makes clicking the pill toggle the input.
+    On/off: a painted bead on a wooden rod.
+
+    Underneath is a real <input type="checkbox">, invisible and stretched
+    over the whole rod, so it keeps everything a checkbox already does:
+    clicking anywhere on the rod, the space bar, being read out by screen
+    readers. role="switch" makes those announce "on/off". The bead's
+    position simply follows the checkbox's :checked state in CSS.
   */
-  const switchLabel = document.createElement("label");
-  switchLabel.className = "switch";
+  const rod = document.createElement("label");
+  rod.className = "bead-rod";
+  rod.style.setProperty("--c", site.color);
   const toggle = document.createElement("input");
   toggle.type = "checkbox";
-  toggle.id = "site-toggle-" + site.id;
   toggle.setAttribute("role", "switch");
   toggle.setAttribute("aria-label", "Show " + site.name);
   toggle.checked = site.enabled;
   toggle.addEventListener("change", () => {
     setResearchSiteEnabled(site.id, toggle.checked);
   });
-  const track = document.createElement("span");
-  track.className = "switch-track";
-  switchLabel.append(toggle, track);
+  // Fixed decoration only (no user text), so innerHTML is safe here.
+  const parts = document.createElement("span");
+  parts.innerHTML =
+    '<span class="rod"></span><span class="bead"></span>' +
+    '<span class="rod-word off">off</span><span class="rod-word on">on</span>';
+  // The checkbox must come BEFORE the bead: the CSS selector
+  // `input:checked ~ .bead` only looks at later siblings.
+  rod.append(toggle, ...parts.childNodes);
 
-  const deleteButton = document.createElement("button");
-  deleteButton.type = "button";
-  deleteButton.className = "settings-delete";
-  deleteButton.textContent = "✕";   // ✕
-  deleteButton.setAttribute("aria-label", "Delete " + site.name);
-  deleteButton.title = "Delete " + site.name;
-  deleteButton.addEventListener("click", () => {
-    deleteResearchSite(site.id);
+  /*
+    Delete: a little red peg. The row slides out first (the "removing"
+    animation in settings.css), and only when that finishes is the site
+    actually deleted -- which re-renders the list and the tray.
+  */
+  const peg = document.createElement("button");
+  peg.type = "button";
+  peg.className = "peg";
+  peg.textContent = "✕";   // ✕
+  peg.setAttribute("aria-label", "Delete " + site.name);
+  peg.title = "Delete " + site.name;
+  peg.addEventListener("click", () => {
+    row.classList.add("removing");
+    row.addEventListener("animationend", () => deleteResearchSite(site.id), { once: true });
   });
 
-  row.append(swatch, text, switchLabel, deleteButton);
+  row.append(block, text, rod, peg);
   return row;
 }
 
@@ -349,6 +384,10 @@ function clearAddSiteError() {
   addSiteError.hidden = true;
 }
 
+/**
+ * Open the busy board. Global on purpose: pinball.js calls it when the
+ * steel ball is clicked.
+ */
 function openSettings() {
   clearAddSiteError();
   renderSettingsSiteList();
@@ -363,7 +402,6 @@ function closeSettings() {
 // Events
 // ---------------------------------------------------------------------------
 
-settingsButton.addEventListener("click", openSettings);
 settingsCloseButton.addEventListener("click", closeSettings);
 
 /*
@@ -404,16 +442,17 @@ addSiteForm.addEventListener("submit", (event) => {
   }
 
   addResearchSite(name, url);
-  addSiteForm.reset();          // empty both inputs
+  addSiteForm.reset();          // empty both fields
   clearAddSiteError();
+  settingsSiteList.scrollTop = settingsSiteList.scrollHeight;   // show the new row
   newSiteNameInput.focus();     // ready to add another
 });
 
 /*
   The overlay's list is just another consumer of the event: when anything
-  changes (including changes made from this overlay), it re-renders. The
-  `settingsDialog.open` check skips pointless work while the overlay is
-  hidden -- openSettings() renders fresh every time it opens anyway.
+  changes (including changes made from this overlay), it catches up. The
+  `settingsDialog.open` check skips the work while the overlay is closed
+  -- openSettings() renders fresh every time it opens anyway.
 */
 document.addEventListener("settings-changed", () => {
   if (settingsDialog.open) renderSettingsSiteList();

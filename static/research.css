@@ -1,235 +1,224 @@
 /*
-  research.css -- the research sidebar and the Research Roulette overlay.
+  research.css -- the research tray, its lids and "no cheating" note, and
+  the Research Roulette overlay.
 
-  Builds on style.css: the colour variables and the base <dialog> look are
-  defined there. The gear button at the bottom of the sidebar belongs to
-  settings.css.
-
-  Each site button receives its own colour from research.js as a CSS
-  variable, --site-color, set on the button element. Anything inside the
-  button can then use var(--site-color) -- the tile background and the
-  winner's glow both do.
+  Builds on style.css: the colour variables, the wood grain and the ABC
+  .block all come from there. The pinball floor and ball at the bottom of
+  the tray are in pinball.css.
 */
 
-/* ---------- Sidebar frame ---------- */
+/* ---------- The tray: a divided wooden storage bin ---------- */
 
-#research-bar {
-  grid-area: sidebar;          /* the named area from the grid in style.css */
-  background: var(--panel);
-  border-right: 1px solid var(--border);
-  padding: 14px 6px;
-
-  /* A vertical flex column: roulette, title, sites, gear. */
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-
-  min-height: 0;               /* lets #research-sites scroll (see below) */
+.tray {
+  grid-area: tray;               /* the named area from the grid in style.css */
+  position: relative;            /* the pinball ball is positioned inside it */
+  min-height: 0;
+  border-radius: 12px;
+  padding: 12px 10px;
+  /* the inside of a bin is in shade, so darker wood, grain running down */
+  background: var(--grain-v), linear-gradient(90deg, #c9975a, #d6aa6e 40%, #c9975a);
+  box-shadow:
+    inset 0 6px 10px rgba(70,40,12,.45),
+    inset 0 0 0 3px rgba(122,79,37,.55),
+    0 0 0 4px rgba(255,255,255,.25);
+  display: flex; flex-direction: column; gap: 10px;
 }
 
-.research-title {
-  margin: 6px 0 0;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.tray-title {
+  margin: 0;
   text-align: center;
-  color: var(--muted);
+  font-family: var(--font-hand-display); font-weight: 700;
+  font-size: 16px; line-height: 1.1;
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgba(255,255,255,.35);
 }
 
 /*
-  The list of sites takes whatever height is free between the roulette
-  button and the gear, and scrolls if you add more sites than fit.
+  The site compartments, between the title and the pinball floor. They take
+  whatever height is free and scroll if you add more sites than fit.
   min-height: 0 is needed for that: by default a flex child refuses to be
   smaller than its content, so it would grow instead of scrolling.
 */
-#research-sites {
-  flex: 1 1 auto;
+.tray-sites {
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: flex; flex-direction: column; gap: 10px;
+  padding-bottom: 4px;           /* room for the last block's shadow */
 }
 
-/* ---------- Site buttons ---------- */
-
-.research-link {
-  display: flex;
-  flex-direction: column;      /* tile on top, label underneath */
-  align-items: center;
-  gap: 6px;
-  padding: 10px 2px;
-  border-radius: var(--radius);
-  color: var(--muted);
+/* One compartment: a shallow recess holding a block, name burned below. */
+.cell {
+  position: relative;
+  flex: none;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 10px 4px 6px;
+  border: none; border-radius: 8px;
+  background: rgba(90,55,20,.10);
+  box-shadow: inset 0 3px 5px rgba(70,40,12,.35), 0 1px 0 rgba(255,255,255,.3);
+  color: var(--ink);
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s, opacity 0.2s, filter 0.2s;
-}
-
-.research-link:hover,
-.research-link:focus-visible {
-  background: var(--raised);
-  color: var(--text);
-}
-
-.research-link:focus-visible {
-  outline: 2px solid var(--teacher-bg);
-  outline-offset: -2px;
-}
-
-/*
-  The coloured "?" tile. position: relative makes it the anchor for the
-  winner's 🎲 badge, which is absolutely positioned on its corner.
-*/
-.site-tile {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--site-color);
-  display: grid;
-  place-items: center;         /* centre the "?" both ways */
-  font-size: 22px;
-  font-weight: 800;
-  line-height: 1;
-  color: #15171c;              /* dark "?" -- every palette colour is light */
-}
-
-.research-label {
-  font-size: 11px;
-  text-align: center;
-  line-height: 1.2;
-  overflow-wrap: break-word;  /* only break a word if it can't fit on its own line */
-}
-
-/* ---------- Roulette lock states ---------- */
-
-/*
-  Losers: drained of colour and faded. They still receive clicks (so the
-  cheating alert can fire), but show a "not allowed" cursor and no hover
-  highlight.
-*/
-.research-link.is-locked-out {
-  filter: grayscale(1);
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.research-link.is-locked-out:hover {
-  background: transparent;
-  color: var(--muted);
-}
-
-/* The winner: a pulsing ring of glow in its own colour, plus a die. */
-.research-link.is-winner {
-  color: var(--text);
-}
-
-.research-link.is-winner .site-tile {
-  /* A steady glow, in case the pulse is switched off (reduced motion). */
-  box-shadow: 0 0 0 3px var(--site-color), 0 0 14px var(--site-color);
-  animation: winner-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes winner-pulse {
-  0%, 100% { box-shadow: 0 0 0 2px var(--site-color), 0 0 8px  var(--site-color); }
-  50%      { box-shadow: 0 0 0 3px var(--site-color), 0 0 22px var(--site-color); }
-}
-
-.winner-badge {
-  position: absolute;
-  top: -8px;
-  right: -10px;
-  font-size: 16px;
-  line-height: 1;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
-}
-
-/* ---------- Roulette button (top of the sidebar) ---------- */
-
-#roulette-button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 4px 10px;
   font: inherit;
-  color: var(--text);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius);
-  cursor: pointer;
 }
+.cell:hover { background: rgba(255,255,255,.14); }
+.cell:focus-visible { outline: 3px solid var(--mag-you); outline-offset: -3px; }
 
-#roulette-button:hover,
-#roulette-button:focus-visible {
-  background: var(--raised);
-}
-
-#roulette-button:focus-visible {
-  outline: 2px solid var(--teacher-bg);
-  outline-offset: -2px;
+.cell-label {
+  font-family: var(--font-hand);
+  font-size: 18px; line-height: 1.05;
+  text-align: center;
+  max-width: 100%;
+  overflow-wrap: break-word;    /* only break a word if it can't fit on its own line */
+  text-shadow: 0 1px 0 rgba(255,255,255,.35);
 }
 
 /*
-  The animated rainbow tile.
-
-  The trick: the gradient is painted 300% as wide as the tile, so only a
-  third of it shows at a time. Animating background-position then slides
-  that oversized rainbow back and forth behind the tile's "window".
-
-  These are the same eight colours as SITE_COLORS in settings.js. CSS
-  can't read a JS array, so they're repeated here -- if you change one
-  list, change the other.
+  The roulette's block: a painted pinwheel instead of a letter. A
+  conic-gradient paints colour wedges around the centre, like pie slices.
 */
-.roulette-tile {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-size: 18px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  color: #15171c;
-  background: linear-gradient(
-    135deg,
-    #ff5d5d, #ff9f43, #ffd23f, #3ddc84, #2ec5ff, #5b8cff, #b57bff, #ff6fd8, #ff5d5d
-  );
-  background-size: 300% 300%;
-  animation: rainbow-shift 6s ease-in-out infinite;
-  box-shadow: 0 0 14px rgba(181, 123, 255, 0.35);
+.block.roulette {
+  background: conic-gradient(from -45deg,
+    var(--red) 0 60deg, var(--orange) 0 120deg, var(--yellow) 0 180deg,
+    var(--green) 0 240deg, var(--blue) 0 300deg, var(--purple) 0 360deg);
+}
+.block.roulette::before { border-color: rgba(255,255,255,.85); }
+.block.roulette .glyph {
+  width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: #fff8ea; color: var(--ink);
+  font-family: var(--font-ui); font-size: 16px; font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0,0,0,.35);
+  text-shadow: none;
 }
 
-@keyframes rainbow-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50%      { background-position: 100% 50%; }
+/* ---------- Locked by the roulette: sliding lids ---------- */
+
+/* overflow: hidden, so a lid that slides sideways disappears into the tray wall */
+.cell.lidded { overflow: hidden; cursor: not-allowed; }
+.cell.lidded:hover { background: rgba(90,55,20,.10); }
+
+.lid {
+  position: absolute; inset: 3px;
+  z-index: 2;
+  display: grid; place-items: center;
+  padding-left: 14px;            /* keep the carved name clear of the notch */
+  border-radius: 6px;
+  background: var(--grain-h), linear-gradient(180deg, #f0d6a6, #e2bd84);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.6),
+    inset 0 -2px 0 rgba(122,79,37,.3),
+    3px 0 5px rgba(50,28,6,.35);
+}
+/* the rails the lid slides in: thin dark grooves along the top and bottom */
+.cell.lidded::before, .cell.lidded::after {
+  content: ""; position: absolute; left: 0; right: 0; height: 3px; z-index: 3;
+  background: var(--wood-deep); opacity: .55;
+}
+.cell.lidded::before { top: 1px; }
+.cell.lidded::after  { bottom: 1px; }
+
+.lid .notch {                    /* the finger notch you'd pull it open by */
+  position: absolute; left: 8px; top: 50%; transform: translateY(-50%);
+  width: 10px; height: 26px; border-radius: 6px;
+  background: rgba(122,79,37,.28);
+  box-shadow: inset 1px 2px 3px rgba(70,40,12,.5);
+}
+.lid .carved {
+  font-family: var(--font-hand-display); font-weight: 700;
+  font-size: 16px; line-height: 1.1; text-align: center;
+  color: rgba(61,36,16,.72);
+  text-shadow: 0 1px 0 rgba(255,255,255,.5);
+  overflow-wrap: anywhere;
 }
 
-#roulette-button .research-label {
-  font-weight: 600;
+/*
+  Tugging a lid: it slides partway open (showing a sliver of the block),
+  catches, and snaps shut with a little shake. research.js adds the
+  "rattle" class on click and removes it when the animation ends.
+*/
+.cell.lidded.rattle .lid { animation: lid-try .75s cubic-bezier(.3,.7,.4,1); }
+.cell.lidded.rattle      { animation: cell-shake .75s ease-in-out; }
+@keyframes lid-try {
+  0%   { transform: translateX(0); }
+  14%  { transform: translateX(-16px); }
+  22%  { transform: translateX(-11px) rotate(-.6deg); }
+  30%  { transform: translateX(-18px); }
+  44%  { transform: translateX(0); }
+  54%  { transform: translateX(3px); }
+  64%  { transform: translateX(-2px); }
+  76%  { transform: translateX(1px); }
+  100% { transform: translateX(0); }
+}
+@keyframes cell-shake {
+  0%, 40%, 100% { transform: translateX(0); }
+  48% { transform: translateX(-2px) rotate(-.4deg); }
+  58% { transform: translateX(2px) rotate(.4deg); }
+  68% { transform: translateX(-1px); }
 }
 
-/* Spent: gray and still, until the page is refreshed. */
-#roulette-button:disabled {
-  cursor: not-allowed;
-  background: transparent;
-  opacity: 0.4;
+/* ---------- The "no cheating" paper note ---------- */
+/*
+  position: fixed + left/top set by research.js, so it can sit beside the
+  tray over anything else on the page.
+*/
+.cheat-note {
+  position: fixed;
+  z-index: 20;
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  padding: 14px 18px;
+  border: 3px dotted var(--red);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 6px 16px rgba(60,35,10,.3);
+  font-family: var(--font-hand); font-size: 19px; line-height: 1.35;
+  color: var(--ink);
+  transform: rotate(.8deg);
+  cursor: pointer;
+  animation: note-in .18s ease-out;
+}
+/* a small tail pointing left, at the compartment (--tail-y from research.js) */
+.cheat-note::before {
+  content: "";
+  position: absolute; left: -11px; top: var(--tail-y, 50%);
+  width: 16px; height: 16px; margin-top: -8px;
+  background: var(--paper);
+  border-left: 3px dotted var(--red);
+  border-bottom: 3px dotted var(--red);
+  transform: rotate(45deg);
+}
+.cheat-note.below::before { display: none; }
+@keyframes note-in {
+  from { opacity: 0; transform: rotate(.8deg) translateX(-8px); }
+  to   { opacity: 1; transform: rotate(.8deg); }
 }
 
-#roulette-button:disabled .roulette-tile {
-  filter: grayscale(1);
-  animation: none;
-  box-shadow: none;
-}
-
-/* ---------- Roulette overlay ---------- */
-
+/* ---------- The roulette overlay (kept as it was, for now) ---------- */
+/*
+  The wheel overlay keeps its original dark look. Its colours are defined
+  right here, on the dialog, so they don't depend on the wooden desk's
+  variables -- and research.js reads --panel and --text from this element
+  when it paints the canvas.
+*/
 #roulette-dialog {
+  --panel:  #171a21;
+  --raised: #20242d;
+  --border: #2a2f3a;
+  --text:   #e6e8ee;
+
   text-align: center;
   padding: 26px 28px 24px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0,0,0,.55);
+  font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+#roulette-dialog::backdrop {
+  background: rgba(5,6,10,.72);
+  backdrop-filter: blur(2px);
 }
 
 #roulette-title {
@@ -252,7 +241,6 @@
   text-shadow: 0 0 12px currentColor;   /* glow in the letter's own colour */
   animation: letter-bob 1.4s ease-in-out infinite;
 }
-
 @keyframes letter-bob {
   0%, 100% { transform: translateY(0); }
   50%      { transform: translateY(-5px); }
@@ -300,17 +288,22 @@
   display: inline-block;
   visibility: hidden;
 }
-
 #roulette-accept:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 3px;
 }
 
-/* On narrow screens, shrink the title so it stays on one line. */
+/* ---------- Narrow screens ---------- */
+@media (max-width: 760px) {
+  /* the tray becomes a sideways-scrolling row across the top */
+  .tray { flex-direction: row; align-items: stretch; overflow-x: auto; }
+  .tray-title { display: none; }
+  .tray-sites { flex-direction: row; overflow: visible; }
+  .cell { width: 96px; }
+  .cell-label { font-size: 15px; }   /* so "Encyclopedia" fits in a 96px compartment */
+}
 @media (max-width: 480px) {
-  #roulette-title {
-    font-size: 22px;
-  }
+  #roulette-title { font-size: 22px; }   /* keep the title on one line */
 }
 
 /*
@@ -319,9 +312,10 @@
   itself rather than decoration.
 */
 @media (prefers-reduced-motion: reduce) {
-  .roulette-tile,
   .roulette-letter,
-  .research-link.is-winner .site-tile {
+  .cell.lidded.rattle,
+  .cell.lidded.rattle .lid,
+  .cheat-note {
     animation: none;
   }
 }

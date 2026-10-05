@@ -1,288 +1,469 @@
 /*
-  style.css -- all of the app's styling.
+  style.css -- the desk, the sign, the magnetic board (chat) and the doodle
+  pad (input), plus the "toy parts" every other stylesheet reuses.
 
-  The custom properties in :root are the knobs worth turning. Every colour
-  below is read from one of these variables, so switching the whole app
-  from light to dark mode was mostly a matter of changing the values in
-  this one block. That's the payoff of defining them instead of sprinkling
-  hex codes through the file.
+  Sections:
+    1. Colour + font variables
+    2. Shared toy parts (used by several features)
+    3. Page layout: rug, desk, grid
+    4. The sign (header)
+    5. The magnetic board and its messages
+    6. The doodle pad (input) and stylus (Send)
+    7. Shared dialog basics
+    8. Narrow screens
+
+  Why the shared parts live here: the ABC block appears in the tray
+  (research.css) AND in the Settings rows (settings.css); the red plastic
+  and dotted magnetic screen appear in the chat, the input and the Settings
+  form. Defining each once here means the feature stylesheets never depend
+  on each other, only on this file -- the same one-way rule the JS follows.
 */
 
+/* ========================================================================
+   1. Colour + font variables
+   ======================================================================== */
+
 :root {
+  color-scheme: light;
+
+  /* wood */
+  --wood-light:  #efd3a2;
+  --wood:        #e4c089;
+  --wood-shade:  #cf9f62;     /* inside of the tray, and the sign */
+  --wood-shade-2:#d9ae72;
+  --wood-edge:   #b98449;     /* the visible side of a block */
+  --wood-deep:   #7a4f25;     /* the dark gap around a piece in its slot */
+  --ink:         #3d2410;     /* burned-in text */
+  --ink-soft:    #5e3c1c;
+  --paper:       #fffaf0;
+
+  /* block paint (also in SITE_COLORS in settings.js -- keep in sync) */
+  --red:    #d8443a;
+  --blue:   #2f6db3;
+  --green:  #3a9a57;
+  --yellow: #e9a91f;
+  --orange: #ee7a2b;
+  --purple: #7c55b6;
+
+  /* magnetic drawing board */
+  --plastic:       #e2362b;
+  --plastic-dark:  #b3241c;
+  --plastic-lite:  #f4675c;
+  --plastic-white: #f6f4f0;
+  --screen:        #edefec;
+  --screen-dot:    rgba(110,120,125,.20);
+  --mag-noa:       #2e7a67;   /* the "magnetic ink" colour of Noa's messages */
+  --mag-you:       #3560a8;   /* ...and of yours */
+  --mag-error:     #b3261e;
+  --mag-faint:     #9aa3a8;
+  --stylus:        #f5c518;
+  --stylus-dark:   #d49b0b;
+
+  /* the rug */
+  --rug-a: #f6d9df;
+  --rug-b: #d6eee2;
+
+  /* type: every family has fallbacks in case Google Fonts can't load */
+  --font-hand:    "Patrick Hand", "Chalkboard SE", "Comic Sans MS", "Marker Felt", cursive;
+  --font-hand-display: "Kalam", "Patrick Hand", "Chalkboard SE", "Comic Sans MS", cursive;
+  --font-ui:      "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-block:   "Domine", "Century Schoolbook", Georgia, serif;
+
+  --tray-width: 138px;
+
   /*
-    Tells the browser this page is dark, so the parts it draws itself
-    (scrollbars, the text cursor, autofill backgrounds) come out dark too
-    instead of glaring white against our colours.
+    Wood grain, drawn without any image files: an SVG noise filter
+    (feTurbulence) stretched sideways turns random noise into long streaks,
+    and a colour matrix tints those streaks brown and semi-transparent. It's
+    layered over a flat wood colour wherever wood is needed. One version for
+    horizontal grain, one for vertical.
   */
-  color-scheme: dark;
-
-  /* Surfaces, from the back of the page forward. Near-black with a slight
-     blue tint rather than pure #000, which looks harsh and makes the
-     layers hard to tell apart. */
-  --bg: #0f1115;           /* page background / chat area */
-  --panel: #171a21;        /* header, sidebar, input bar */
-  --raised: #20242d;       /* inputs, hovered sidebar buttons */
-  --border: #2a2f3a;
-
-  --text: #e6e8ee;         /* off-white: pure #fff on near-black glares */
-  --muted: #8b90a0;
-
-  --teacher-bg: #3b6ff5;   /* your messages */
-  --teacher-text: #ffffff;
-  --student-bg: #232733;   /* the AI's messages */
-  --student-text: #e6e8ee;
-  --error-bg: #3a1d20;
-  --error-text: #ff9da1;
-
-  --radius: 12px;
-  --sidebar-width: 92px;
+  --grain-h: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1400' height='900'><filter id='a'><feTurbulence type='fractalNoise' baseFrequency='0.0018 0.045' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.27  0 0 0 0 0.10  0 0 0 1.5 -0.62'/></filter><filter id='b'><feTurbulence type='fractalNoise' baseFrequency='0.006 0.32' numOctaves='2' seed='12' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.40  0 0 0 0 0.24  0 0 0 0 0.08  0 0 0 1.1 -0.48'/></filter><rect width='100%' height='100%' filter='url(%23a)'/><rect width='100%' height='100%' filter='url(%23b)'/></svg>");
+  --grain-v: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='900' height='1400'><filter id='a'><feTurbulence type='fractalNoise' baseFrequency='0.045 0.0018' numOctaves='3' seed='11' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.27  0 0 0 0 0.10  0 0 0 1.5 -0.62'/></filter><filter id='b'><feTurbulence type='fractalNoise' baseFrequency='0.32 0.006' numOctaves='2' seed='16' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.40  0 0 0 0 0.24  0 0 0 0 0.08  0 0 0 1.1 -0.48'/></filter><rect width='100%' height='100%' filter='url(%23a)'/><rect width='100%' height='100%' filter='url(%23b)'/></svg>");
 }
 
-* {
-  box-sizing: border-box;
+* { box-sizing: border-box; }
+
+button { font: inherit; }
+
+:focus-visible { outline: 3px solid var(--mag-you); outline-offset: 3px; }
+
+/* ========================================================================
+   2. Shared toy parts
+   ======================================================================== */
+
+/*
+  The ABC block. Its paint colour comes in as --c (set per block by the
+  JS), which the painted border and the letter both use.
+
+  The "3D" is faked with box-shadows: a solid shadow 6px straight down in
+  a darker wood reads as the block's front face, and a soft shadow under
+  that is the block sitting on the tray.
+*/
+.block {
+  position: relative;
+  width: 62px; height: 62px;
+  border-radius: 7px;
+  background: var(--grain-h), linear-gradient(160deg, #f6e2bd, #ebcd98);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.7),
+    inset 0 -2px 0 rgba(122,79,37,.25),
+    0 6px 0 var(--wood-edge),
+    0 9px 8px rgba(50,28,6,.45);
+  display: grid; place-items: center;
+  flex: none;
 }
+.block::before {                /* the painted border just inside the edge */
+  content: "";
+  position: absolute; inset: 6px;
+  border: 3px solid var(--c);
+  border-radius: 5px;
+}
+.block .glyph {
+  position: relative;
+  font-family: var(--font-block); font-weight: 700;
+  font-size: 32px; line-height: 1;
+  color: var(--c);
+  text-shadow: 0 1px 0 rgba(255,255,255,.6), 0 -1px 0 rgba(0,0,0,.15);
+}
+
+/* Glossy red plastic: the chat board, the input pad, the Settings fields. */
+.red-plastic {
+  background:
+    radial-gradient(ellipse 60% 50% at 15% 0, rgba(255,255,255,.3), transparent 70%),
+    linear-gradient(180deg, var(--plastic-lite), var(--plastic) 35%, var(--plastic-dark));
+  box-shadow:
+    inset 0 3px 0 rgba(255,255,255,.35),
+    inset 0 -4px 0 rgba(0,0,0,.18);
+}
+
+/*
+  The magnetic drawing surface: a pale screen with a honeycomb of tiny dots
+  (two offset dot grids), recessed into the plastic by an inner shadow.
+*/
+.magnet-screen {
+  background:
+    radial-gradient(circle, var(--screen-dot) 1.1px, transparent 1.7px) 0 0 / 7px 6px,
+    radial-gradient(circle, var(--screen-dot) 1.1px, transparent 1.7px) 3.5px 3px / 7px 6px,
+    linear-gradient(180deg, #f4f5f3, var(--screen));
+  box-shadow: inset 0 4px 8px rgba(0,0,0,.18), inset 0 0 0 2px rgba(0,0,0,.06);
+}
+
+/*
+  "Magnetic ink": text made of dots, like lines drawn with the toy's pen.
+  A mask of tiny circles lets the text through fully at each dot and at
+  72% between them, so it looks speckled but stays easy to read.
+*/
+.stipple {
+  -webkit-mask-image: radial-gradient(circle, #000 1.05px, rgba(0,0,0,.72) 1.4px);
+  -webkit-mask-size: 2.6px 2.6px;
+  mask-image: radial-gradient(circle, #000 1.05px, rgba(0,0,0,.72) 1.4px);
+  mask-size: 2.6px 2.6px;
+}
+
+/* A piece dropped into a slot in the desk: a dark gap, then a lit edge. */
+.slotted {
+  box-shadow:
+    0 0 0 3px var(--wood-deep),
+    0 0 0 5px rgba(255,255,255,.28),
+    0 3px 6px 3px rgba(60,35,10,.25);
+}
+
+/* ========================================================================
+   3. Page layout
+   ======================================================================== */
+
+html, body { height: 100%; }
 
 body {
   margin: 0;
-  /* system-ui falls back through the OS's own font stack, so the page looks
-     native on Mac/Windows/Linux without downloading a web font. */
-  font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  height: 100vh;
-
-  /*
-    The page layout, drawn as a picture.
-
-    grid-template-areas lets you name regions and lay them out as a little
-    ASCII map. Each quoted string is one row; repeating "sidebar" in all
-    three rows makes it span the full height on the left, while the other
-    three stack in the right-hand column.
-
-    This is why adding the sidebar needed no extra wrapper <div> in the
-    HTML: each element just declares which named area it lives in (see
-    `grid-area` on the rules below), and the grid places it.
-
-    Columns: a fixed-width sidebar, then 1fr = "all remaining width".
-    Rows:    header and input bar size to their content (auto); the chat
-             gets everything left over (1fr), which is what pins the input
-             to the bottom and lets only the chat scroll.
-  */
-  display: grid;
-  grid-template-columns: var(--sidebar-width) 1fr;
-  grid-template-rows: auto 1fr auto;
-  grid-template-areas:
-    "sidebar header"
-    "sidebar chat"
-    "sidebar form";
+  padding: 14px;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  /* the striped rug the desk sits on */
+  background: repeating-linear-gradient(90deg, var(--rug-a) 0 46px, var(--rug-b) 46px 92px);
 }
 
-header {
-  grid-area: header;
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-  padding: 14px 20px;
-  text-align: center;
+/* the desk's thick rounded rim */
+.desk {
+  height: 100%;
+  border-radius: 26px;
+  padding: 18px;
+  background: var(--grain-h), linear-gradient(180deg, var(--wood-light), var(--wood));
+  box-shadow:
+    inset 0 3px 0 rgba(255,255,255,.55),
+    inset 0 -5px 0 rgba(122,79,37,.35),
+    0 14px 28px rgba(90,55,20,.35);
 }
 
-header h1 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-/* ---------- Research sidebar ---------- */
 /*
-  The sidebar's styles now live in research.css, and the gear button's in
-  settings.css -- one stylesheet per feature, matching the JS files. This
-  file keeps what the whole page shares: colours, the page grid, the chat,
-  and the base look of every dialog (below).
+  The desk top, one step down from the rim, and the grid that places every
+  piece. grid-template-areas draws the layout as a little map: "tray"
+  appears in all three rows, so the tray runs the full height on the left.
+
+  The 1fr row (the board) takes all the height the sign and pad don't use,
+  which is what keeps the input pinned to the bottom. minmax(0, ...) lets
+  the board shrink below its content's natural size, so long conversations
+  scroll inside the board instead of stretching the page.
+
+  column-gap is wide on purpose: the board's white carry handles stick out
+  into that gap.
 */
-
-/* ---------- Chat area ---------- */
-
-#chat {
-  grid-area: chat;
-  overflow-y: auto;          /* only this region scrolls */
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.desk-top {
+  height: 100%;
+  border-radius: 14px;
+  padding: 18px 34px 18px 18px;
+  background: var(--grain-h), linear-gradient(180deg, var(--wood), #dcb57c);
+  box-shadow: inset 0 4px 8px rgba(90,55,20,.35), inset 0 0 0 1px rgba(122,79,37,.35);
+  display: grid;
+  grid-template-columns: var(--tray-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "tray header"
+    "tray board"
+    "tray pad";
+  column-gap: 34px;
+  row-gap: 20px;
 }
 
+/* ========================================================================
+   4. The sign (header)
+   ======================================================================== */
+
+.sign {
+  grid-area: header;
+  border-radius: 10px;
+  padding: 12px 28px;
+  text-align: center;
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgba(255,255,255,.35);   /* reads as burned into the wood */
+  background: var(--grain-h), linear-gradient(180deg, var(--wood-shade-2), var(--wood-shade));
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.35),
+    inset 0 -3px 0 rgba(90,55,20,.30),
+    0 0 0 3px var(--wood-deep),
+    0 0 0 5px rgba(255,255,255,.28),
+    0 3px 6px 3px rgba(60,35,10,.25);
+}
+.sign h1 {
+  margin: 0 0 2px;
+  font-family: var(--font-hand-display); font-weight: 700;
+  font-size: 28px; line-height: 1.15;
+  text-wrap: balance;
+}
+.sign p {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 17px; line-height: 1.3;
+  color: var(--ink-soft);
+}
+
+/* ========================================================================
+   5. The magnetic board and its messages
+   ======================================================================== */
+
+.board {
+  grid-area: board;
+  position: relative;
+  isolation: isolate;          /* keeps the handles (z-index -1) just behind the frame */
+  min-height: 0;
+  display: flex; flex-direction: column;
+  border-radius: 34px;
+  padding: 32px 26px 14px;
+  background:
+    radial-gradient(ellipse 60% 40% at 18% 8%, rgba(255,255,255,.35), transparent 70%),
+    linear-gradient(180deg, var(--plastic-lite), var(--plastic) 30%, var(--plastic-dark));
+  box-shadow:
+    inset 0 3px 0 rgba(255,255,255,.35),
+    inset 0 -4px 0 rgba(0,0,0,.18),
+    0 0 0 3px var(--wood-deep),
+    0 0 0 5px rgba(255,255,255,.28),
+    0 6px 10px 2px rgba(60,20,10,.3);
+}
+
+/* the white carry handles on each side */
+.grip {
+  position: absolute; top: 22%; bottom: 22%; width: 30px;
+  border: 11px solid var(--plastic-white);
+  box-shadow: 0 3px 5px rgba(60,35,10,.3);
+  z-index: -1;
+}
+.grip.left  { left: -30px;  border-right: none; border-radius: 26px 0 0 26px; }
+.grip.right { right: -30px; border-left: none;  border-radius: 0 26px 26px 0; }
+
+/* the bumpy white stamp bar on top, with four shape stamps (decoration) */
+.stamps {
+  position: absolute; top: -16px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 18px; align-items: center;
+  padding: 8px 26px;
+  border-radius: 18px 18px 10px 10px;
+  background:
+    radial-gradient(circle, rgba(0,0,0,.08) 1.4px, transparent 1.9px) 0 0 / 8px 8px,
+    var(--plastic-white);
+  box-shadow: 0 3px 5px rgba(60,20,10,.3), inset 0 -2px 0 rgba(0,0,0,.08);
+}
+.stamp {
+  width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.55), transparent 50%), var(--k);
+  box-shadow: 0 3px 0 rgba(0,0,0,.2), 0 4px 5px rgba(0,0,0,.2);
+}
+.stamp i { display: block; background: rgba(255,255,255,.55); }
+.stamp .circle { width: 12px; height: 12px; border-radius: 50%; }
+.stamp .tri    { width: 14px; height: 12px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.stamp .sq     { width: 11px; height: 11px; border-radius: 2px; }
+.stamp .heart  { background: none; color: rgba(255,255,255,.7); font-style: normal; font-size: 14px; line-height: 1; }
+
+/* the screen: #chat scrolls inside a fixed wrapper (see index.html) */
+.screen-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 18px;
+  overflow: hidden;
+}
+#chat {
+  height: 100%;
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 24px 30px;
+  display: flex; flex-direction: column; gap: 18px;
+}
+
+/*
+  One message, "drawn" on the board: a dotted outline in the speaker's
+  magnetic colour, handwriting inside, and a slight tilt. --m is the
+  colour, set per speaker below; everything in the bubble uses it.
+*/
 .message {
-  max-width: 75%;
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  line-height: 1.5;
-  /* Respects the newlines the user typed and wraps long unbroken strings
-     instead of stretching the bubble off-screen. */
+  max-width: 68%;
+  padding: 10px 18px 12px;
+  border: 3px dotted var(--m);
+  border-radius: 20px 22px 18px 24px;
+  font-family: var(--font-hand);
+  font-size: 21px; line-height: 1.35;
+  color: var(--m);
+  /* keep the newlines people type; wrap very long words */
   white-space: pre-wrap;
   overflow-wrap: break-word;
-  width: fit-content;
+  flex: none;
 }
-
-/*
-  align-self on a flex child is what pushes a bubble to one side. This is
-  why the JS only has to add a class name -- the layout follows from it.
-*/
-.message.teacher {
-  align-self: flex-end;
-  background: var(--teacher-bg);
-  color: var(--teacher-text);
-}
-
-.message.student {
-  align-self: flex-start;
-  background: var(--student-bg);
-  color: var(--student-text);
-}
-
-.message.error {
-  align-self: center;
-  max-width: 90%;
-  background: var(--error-bg);
-  color: var(--error-text);
-  font-size: 14px;
-}
-
-.label {
+.message .label {
   display: block;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  opacity: 0.7;
-  margin-bottom: 4px;
+  font-family: var(--font-hand-display); font-weight: 700;
+  font-size: 17px; line-height: 1.2;
+  opacity: .85;
+  white-space: normal;
 }
+.message.student { --m: var(--mag-noa); align-self: flex-start; transform: rotate(-.6deg); }
+.message.teacher { --m: var(--mag-you); align-self: flex-end;   transform: rotate(.5deg); }
+.message.error   { --m: var(--mag-error); align-self: center; font-size: 19px; }
 
-/* ---------- "thinking" indicator ---------- */
-
-.thinking {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  height: 12px;
-}
-
+/* Noa thinking: three dotted rings that pulse one after another */
+.thinking { display: inline-flex; gap: 8px; padding-top: 6px; }
 .thinking span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-  animation: bounce 1.2s infinite ease-in-out;
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 3px dotted var(--m);
+  animation: think 1.2s infinite ease-in-out;
+}
+.thinking span:nth-child(2) { animation-delay: .15s; }
+.thinking span:nth-child(3) { animation-delay: .30s; }
+@keyframes think {
+  0%, 60%, 100% { transform: scale(.8); opacity: .45; }
+  30%           { transform: scale(1.1); opacity: 1; }
 }
 
-/* Staggering the delay is what turns three identical dots into a wave. */
-.thinking span:nth-child(2) { animation-delay: 0.15s; }
-.thinking span:nth-child(3) { animation-delay: 0.30s; }
+/* ========================================================================
+   6. The doodle pad (input) and stylus (Send)
+   ======================================================================== */
 
-@keyframes bounce {
-  0%, 60%, 100% { transform: translateY(0);    opacity: 0.4; }
-  30%           { transform: translateY(-5px); opacity: 1;   }
-}
-
-/* ---------- Input bar ---------- */
-
-#chat-form {
-  grid-area: form;
-  display: flex;
-  gap: 10px;
-  padding: 14px 20px;
-  background: var(--panel);
-  border-top: 1px solid var(--border);
+.pad {
+  grid-area: pad;
+  display: flex; align-items: center; gap: 18px;
+  border-radius: 24px;
+  padding: 12px 16px;
+  box-shadow:
+    inset 0 3px 0 rgba(255,255,255,.35),
+    inset 0 -4px 0 rgba(0,0,0,.18),
+    0 0 0 3px var(--wood-deep),
+    0 0 0 5px rgba(255,255,255,.28),
+    0 6px 10px 2px rgba(60,20,10,.3);
 }
 
 #input {
-  flex: 1;                   /* take all leftover width */
+  flex: 1; min-width: 0;
+  height: 64px;
   resize: none;
-  padding: 10px 12px;
-  font: inherit;             /* textareas default to a monospace-ish font */
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--raised);
-  color: var(--text);
-}
-
-#input::placeholder {
-  color: var(--muted);
-}
-
-#input:focus {
-  outline: 2px solid var(--teacher-bg);
-  outline-offset: -1px;
-}
-
-#send-button {
-  padding: 0 20px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--teacher-text);
-  background: var(--teacher-bg);
+  padding: 12px 18px;
   border: none;
-  border-radius: var(--radius);
+  border-radius: 12px;
+  font-family: var(--font-hand); font-size: 22px; line-height: 1.3;
+  color: var(--mag-you);
+}
+#input::placeholder { color: var(--mag-faint); }
+#input:focus { outline: 3px solid var(--stylus); outline-offset: 1px; }
+#input:disabled { opacity: .75; }
+
+/* Send: the yellow stylus. A rounded barrel with a pointed nib. */
+.stylus {
+  flex: none;
+  display: flex; align-items: center;
+  padding: 0; border: none; background: none;
   cursor: pointer;
+  transform: rotate(-4deg);
+  filter: drop-shadow(0 4px 4px rgba(60,20,10,.35));
+  transition: transform .12s;
+}
+.stylus:hover:not(:disabled)  { transform: rotate(-4deg) translateX(3px); }
+.stylus:active:not(:disabled) { transform: rotate(-4deg) translateY(2px); }
+.stylus:disabled { cursor: not-allowed; opacity: .55; }
+.stylus .barrel {
+  height: 40px; padding: 0 22px 0 26px;
+  border-radius: 20px 8px 8px 20px;
+  display: grid; place-items: center;
+  background: linear-gradient(180deg, #ffe16b, var(--stylus) 45%, var(--stylus-dark));
+  font-family: var(--font-hand-display); font-weight: 700; font-size: 22px;
+  color: #5b3a05;
+}
+.stylus .nib {
+  width: 30px; height: 30px; margin-left: -2px;
+  background: linear-gradient(180deg, #ffe16b, var(--stylus-dark));
+  clip-path: polygon(0 0, 100% 38%, 100% 62%, 0 100%);
 }
 
-#send-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* ---------- Dialogs (shared by Settings and the Roulette) ---------- */
-/*
-  Base look for every <dialog>. The feature stylesheets only add what's
-  specific to their own dialog (width, layout of the contents).
-*/
-
+/* ========================================================================
+   7. Shared dialog basics
+   ======================================================================== */
+/* Each dialog styles its own look (settings.css, research.css); these just
+   keep any dialog inside the window on small screens. */
 dialog {
-  max-width: calc(100vw - 32px);   /* never wider than a phone screen */
+  max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
-  padding: 22px 24px;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
 }
 
+/* ========================================================================
+   8. Narrow screens
+   ======================================================================== */
 /*
-  ::backdrop is the full-screen layer the browser puts behind a dialog
-  opened with showModal(). Dim it and slightly blur the page behind.
+  Under 760px wide, the desk becomes one column: sign, tray (as a
+  sideways-scrolling row of blocks), board, pad. The page scrolls instead of
+  fitting the window, and the pinball becomes a plain settings button
+  (pinball.css).
 */
-dialog::backdrop {
-  background: rgba(5, 6, 10, 0.72);
-  backdrop-filter: blur(2px);
-}
-
-.dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;   /* title left, close button right */
-}
-
-.dialog-header h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.dialog-close {
-  width: 32px;
-  height: 32px;
-  font-size: 16px;
-  color: var(--muted);
-  background: transparent;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.dialog-close:hover,
-.dialog-close:focus-visible {
-  color: var(--text);
-  background: var(--raised);
+@media (max-width: 760px) {
+  html, body { height: auto; }
+  body { padding: 10px; }
+  .desk { height: auto; padding: 10px; border-radius: 18px; }
+  .desk-top {
+    height: auto;
+    padding: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 60vh auto;
+    grid-template-areas: "header" "tray" "board" "pad";
+    column-gap: 0;
+  }
+  .grip { display: none; }
+  .sign h1 { font-size: 23px; }
+  .message { max-width: 90%; font-size: 19px; }
+  .stylus .barrel { padding: 0 14px; font-size: 18px; }
 }

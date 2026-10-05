@@ -6,119 +6,180 @@
   <title>Learn!</title>
 
   <!--
+    Handwriting and block-letter fonts from Google Fonts. The app already
+    needs the internet to reach Noa, so this adds no new requirement. If the
+    fonts can't load, every font-family in the CSS lists fallbacks (Chalkboard,
+    Comic Sans, Georgia...) so the page still reads fine.
+  -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Domine:wght@700&family=Kalam:wght@400;700&family=Patrick+Hand&family=Poppins:wght@500;600&display=swap">
+
+  <!--
     url_for('static', filename=...) is Flask's way of building the URL to a
     file in the static/ folder. Hardcoding "/static/style.css" would work
     today, but url_for keeps working if the app ever moves to a sub-path.
+
+    One stylesheet per feature, mirroring the JS files. style.css comes first
+    because it defines the colour variables and the shared "toy parts"
+    (wood grain, ABC blocks, red plastic, the magnetic screen) that the
+    feature stylesheets build on.
   -->
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-
-  <!--
-    One stylesheet per feature, mirroring the JS files. Order matters a
-    little: style.css comes first because it defines the colour variables
-    (in :root) and the shared dialog styles that the other two build on.
-  -->
   <link rel="stylesheet" href="{{ url_for('static', filename='research.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='settings.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='pinball.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='eraser.css') }}">
 </head>
 <body>
 
   <!--
-    Research sidebar.
+    The whole app is a wooden play desk seen from above, sitting on a rug
+    (the body's background). Inside the desk's rim, a CSS grid places four
+    pieces as if they were dropped into slots:
 
-    The site buttons are no longer written out here by hand. Because they
-    can now be toggled, added and deleted while the page is open, they have
-    to be *built* from data at runtime: research.js reads the site list
-    from settings.js and fills #research-sites. This HTML only provides the
-    fixed frame around them -- the roulette button on top, the gear at the
-    bottom, and an empty container in between.
-
-    Why the roulette and settings controls are <button>s, not <a>s: an <a>
-    means "go somewhere"; a <button> means "do something on this page".
-    Using the right element gets keyboard focus, Enter/Space activation and
-    screen-reader announcements for free.
+        tray   | sign
+        tray   | magnetic board (the chat)
+        tray   | doodle pad (the input)
   -->
-  <nav id="research-bar" aria-label="Research tools">
-    <button type="button" id="roulette-button" title="Spin the Research Roulette">
-      <span class="roulette-tile" aria-hidden="true">?!</span>
-      <span class="research-label">Roulette</span>
-    </button>
-
-    <p class="research-title">For Research</p>
-
-    <!-- Filled in by renderResearchSites() in research.js. -->
-    <div id="research-sites"></div>
-
-    <!--
-      &#xFE0E; is an invisible "variation selector" that asks for the plain
-      text version of the gear symbol. Without it, some systems (macOS
-      included) swap in a colourful emoji gear that ignores our CSS colour.
-    -->
-    <button type="button" id="settings-button" title="Settings" aria-label="Open settings">&#x2699;&#xFE0E;</button>
-  </nav>
-
-  <header>
-    <h1>You are here to explore, discover, and be curious</h1>
-    <p class="subtitle">Chat with a curious AI named Noa.</p>
-    <p class="subtitle">Noa will ask you questions,, but you have full freedom to pivot the conversation anywhere you want.</p> 
-    <p class="subtitle">Let your curiosity guide you, and rediscover the joys of learning for its own sake, not for an exam. </p>
-  </header>
-
-  <!--
-    The page is intentionally almost empty. Every message is created by
-    JavaScript at runtime and appended to #chat. Keeping the HTML to a
-    skeleton means there is exactly one place (chat.js) that knows how a
-    message is built, so changing the markup of a message is a one-line edit.
-  -->
-  <main id="chat" aria-live="polite"></main>
-
-  <form id="chat-form">
-    <textarea
-      id="input"
-      rows="2"
-      placeholder="Type your message here..."
-      autofocus></textarea>
-    <button type="submit" id="send-button">Send</button>
-  </form>
-
-  <!--
-    The two overlays.
-
-    Both use the built-in <dialog> element instead of a hand-made <div>
-    overlay. Calling dialog.showModal() in JS gives us, for free: a
-    full-screen dimmed backdrop (styled via ::backdrop), everything behind
-    it becoming unclickable, keyboard focus kept inside the dialog, and the
-    Esc key closing it. A <div> overlay would need code for each of those.
-
-    Their fixed structure lives here; only the parts that depend on data
-    (the list of sites, the wheel) are drawn by JavaScript.
-  -->
-  <dialog id="settings-dialog" aria-labelledby="settings-title">
-    <div class="dialog-header">
-      <h2 id="settings-title">Settings</h2>
-      <button type="button" class="dialog-close" id="settings-close" aria-label="Close settings">&#x2715;</button>
-    </div>
-
-    <section class="settings-section">
-      <h3>Research Websites</h3>
-      <p class="settings-hint">Switch a site off to hide it from the sidebar and the roulette.</p>
-
-      <!-- Filled in by renderSettingsSiteList() in settings.js. -->
-      <ul id="settings-site-list"></ul>
+  <div class="desk">
+    <div class="desk-top">
 
       <!--
-        novalidate turns off the browser's own validation bubbles, because
-        settings.js does its own checking (it also auto-adds https://) and
-        shows the problem in #add-site-error instead.
+        Research tray: a divided wooden storage bin.
+
+        The site blocks are built from data at runtime (research.js reads the
+        site list from settings.js and fills #research-sites), because they
+        can be switched on/off, added and deleted while the page is open.
+        This HTML is only the fixed frame: the roulette block on top, and the
+        pinball floor + settings ball at the bottom (pinball.js).
       -->
-      <form id="add-site-form" novalidate>
-        <input id="new-site-name" type="text" placeholder="Name" maxlength="24" autocomplete="off">
-        <input id="new-site-url" type="text" placeholder="Link (e.g. nasa.gov)" autocomplete="off">
-        <button type="submit">Add</button>
+      <nav class="tray" id="research-bar" aria-label="Research tools">
+        <button type="button" class="cell roulette-cell" id="roulette-button" title="Spin the Research Roulette">
+          <span class="block roulette" aria-hidden="true"><span class="glyph">?!</span></span>
+          <span class="cell-label">Roulette</span>
+        </button>
+
+        <p class="tray-title">For research</p>
+
+        <!-- Filled in by renderResearchSites() in research.js. -->
+        <div class="tray-sites" id="research-sites"></div>
+
+        <!--
+          Pinball floor: two spring platforms, each popped by the round
+          button under it. The steel ball resting on them is the settings
+          button. All the motion lives in pinball.js.
+        -->
+        <div class="floor" id="pinball-floor">
+          <span class="pspring left" id="spring-left"></span>
+          <span class="pspring right" id="spring-right"></span>
+          <span class="platform left" id="platform-left"></span>
+          <span class="platform right" id="platform-right"></span>
+          <button type="button" class="pop-button left" id="pop-left" aria-label="Pop the left platform"></button>
+          <button type="button" class="pop-button right" id="pop-right" aria-label="Pop the right platform"></button>
+        </div>
+
+        <!--
+          &#xFE0E; asks for the plain text version of the gear symbol, so
+          macOS doesn't swap in a colourful emoji gear.
+        -->
+        <button type="button" class="ball" id="settings-ball" aria-label="Open settings" title="Settings">&#x2699;&#xFE0E;</button>
+      </nav>
+
+      <!-- Header: a darker wooden sign with the text burned in. -->
+      <header class="sign">
+        <h1>You are here to explore, discover, and be curious</h1>
+        <p>Chat with a curious AI named Noa.</p>
+        <p>Noa will ask you questions,, but you have full freedom to pivot the conversation anywhere you want.</p>
+        <p>Let your curiosity guide you, and rediscover the joys of learning for its own sake, not for an exam. </p>
+      </header>
+
+      <!--
+        The chat: a red magnetic drawing board. The grips and shape stamps
+        are decoration. Every message is created by chat.js and appended to
+        #chat; the eraser rail underneath is run by eraser.js.
+      -->
+      <section class="board" aria-label="Conversation">
+        <span class="grip left" aria-hidden="true"></span>
+        <span class="grip right" aria-hidden="true"></span>
+        <div class="stamps" aria-hidden="true">
+          <span class="stamp" style="--k: var(--green)"><i class="circle"></i></span>
+          <span class="stamp" style="--k: var(--blue)"><i class="tri"></i></span>
+          <span class="stamp" style="--k: var(--red)"><i class="sq"></i></span>
+          <span class="stamp" style="--k: var(--yellow)"><i class="heart">&#x2665;</i></span>
+        </div>
+
+        <!--
+          #chat scrolls; the wrapper around it does not. The eraser's light
+          "magnet bar" (.sweep) lives in the wrapper so it stays put while
+          the messages scroll underneath it.
+        -->
+        <div class="screen-wrap">
+          <main id="chat" class="magnet-screen" aria-live="polite"></main>
+          <span class="sweep" id="eraser-sweep" aria-hidden="true"></span>
+        </div>
+
+        <div class="eraser-rail" id="eraser-rail">
+          <button type="button" class="eraser-knob" id="eraser-knob" aria-label="Eraser: drag across to wipe the board"></button>
+        </div>
+      </section>
+
+      <!-- The input: a small doodle pad, with the yellow stylus as Send. -->
+      <form id="chat-form" class="pad red-plastic">
+        <textarea
+          id="input"
+          class="magnet-screen"
+          rows="2"
+          placeholder="Type your message here..."
+          autofocus></textarea>
+        <button type="submit" id="send-button" class="stylus">
+          <span class="barrel">Send</span><span class="nib" aria-hidden="true"></span>
+        </button>
       </form>
-      <p id="add-site-error" class="form-error" hidden></p>
-    </section>
+
+    </div>
+  </div>
+
+  <!--
+    The paper note that pops up next to the tray when someone clicks a
+    closed compartment. research.js fills in the text and positions it.
+  -->
+  <div class="cheat-note" id="cheat-note" role="alert" hidden></div>
+
+  <!--
+    The two overlays. Both use the built-in <dialog> element: showModal()
+    gives a dimmed backdrop, blocks the page behind, keeps keyboard focus
+    inside, and closes on Esc -- all without extra code.
+  -->
+
+  <!-- Settings: a wooden busy board. Rows are drawn by settings.js. -->
+  <dialog id="settings-dialog" class="busy-board" aria-labelledby="settings-title">
+    <div class="busy-head">
+      <h2 id="settings-title">Settings</h2>
+      <button type="button" class="knob-close" id="settings-close" aria-label="Close settings">&#x2715;</button>
+    </div>
+    <p class="busy-sub">Research websites. Slide a bead to the left to hide that site from the tray and the roulette.</p>
+
+    <!-- Filled in by renderSettingsSiteList() in settings.js. -->
+    <ul class="site-rows" id="settings-site-list"></ul>
+
+    <div class="groove" aria-hidden="true"></div>
+    <p class="add-title">Add your own</p>
+
+    <!--
+      novalidate turns off the browser's own validation bubbles, because
+      settings.js does its own checking (it also auto-adds https://) and
+      shows the problem in #add-site-error instead.
+    -->
+    <form class="add-row" id="add-site-form" novalidate>
+      <label class="doodle-field red-plastic"><input id="new-site-name" class="magnet-screen" type="text" placeholder="Name" maxlength="24" autocomplete="off" aria-label="Site name"></label>
+      <label class="doodle-field red-plastic"><input id="new-site-url" class="magnet-screen" type="text" placeholder="Link (e.g. nasa.gov)" autocomplete="off" aria-label="Site link"></label>
+      <button type="submit" class="brick-button">Add</button>
+    </form>
+    <p class="add-error" id="add-site-error" hidden></p>
   </dialog>
 
+  <!-- The roulette wheel (unchanged look, for now). -->
   <dialog id="roulette-dialog" aria-labelledby="roulette-title">
     <!-- research.js splits this text into one coloured <span> per letter. -->
     <h2 id="roulette-title">RESEARCH ROULETTE</h2>
@@ -132,30 +193,25 @@
 
   <!--
     The default research sites from settings.py, handed over by Flask.
-
-    type="application/json" means the browser treats the contents as inert
-    data rather than code -- it never runs it. settings.js reads the text
-    and JSON.parse()s it.
-
-    `tojson` does two jobs: it converts the Python list to JSON, and it
-    escapes characters like < and > so that a site name containing
-    "</script>" couldn't break out of this tag. That's why you'd use
-    tojson here and never `| safe`.
+    type="application/json" makes it inert data the browser never runs;
+    `tojson` converts the Python list and escapes < and > so a site name
+    can't break out of this tag.
   -->
   <script id="default-settings" type="application/json">{{ default_research_sites | tojson }}</script>
 
   <!--
     Loaded at the end of <body> so the elements above already exist by the
-    time each script runs. That's why the scripts can call getElementById at
-    the top level without waiting for a DOMContentLoaded event.
-
-    Order matters for the last two: settings.js creates the global
-    `appSettings` object that research.js reads, so settings.js must run
-    first. (Classic scripts share one global scope and run in the order
-    they appear.)
+    time each script runs. Classic scripts share one global scope and run
+    in this order, which matters:
+      - settings.js creates `appSettings` and `openSettings()`, which
+        research.js and pinball.js use, so it comes before them.
+      - chat.js and eraser.js only talk through the "endConvo" event, so
+        their order doesn't matter.
   -->
   <script src="{{ url_for('static', filename='chat.js') }}"></script>
   <script src="{{ url_for('static', filename='settings.js') }}"></script>
   <script src="{{ url_for('static', filename='research.js') }}"></script>
+  <script src="{{ url_for('static', filename='pinball.js') }}"></script>
+  <script src="{{ url_for('static', filename='eraser.js') }}"></script>
 </body>
 </html>
