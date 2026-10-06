@@ -1,2 +1,8 @@
 flask
 portkey-ai
+# The conversation map (wiki_graph.py, and prepare_graph.py to set it up)
+numpy
+scipy
+# Only needed by prepare_graph.py, to download and read graph.json once
+kagglehub
+ijson

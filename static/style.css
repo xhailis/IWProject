@@ -169,6 +169,23 @@ button { font: inherit; }
     0 3px 6px 3px rgba(60,35,10,.25);
 }
 
+/*
+  Close button for the overlays: a turned wooden knob with an ✕ burned in.
+  Shared because two dialogs use it (Settings and the conversation map).
+*/
+.knob-close {
+  flex: none;
+  width: 40px; height: 40px; padding: 0;
+  border: none; border-radius: 50%;
+  background:
+    radial-gradient(circle at 38% 32%, rgba(255,255,255,.5), transparent 45%),
+    var(--grain-h), radial-gradient(circle, #e8c68e, #c89350);
+  box-shadow: 0 4px 0 #9a6a33, 0 6px 7px rgba(50,28,6,.35);
+  font-family: var(--font-ui); font-size: 16px; font-weight: 600; color: var(--ink);
+  cursor: pointer;
+}
+.knob-close:active { transform: translateY(3px); box-shadow: 0 1px 0 #9a6a33; }
+
 /* ========================================================================
    3. Page layout
    ======================================================================== */

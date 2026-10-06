@@ -11,6 +11,11 @@ env/
 # Environment files (the API key lives in your shell, not in the project)
 .env
 
+# The prepared Wikipedia graph (built by prepare_graph.py from a public
+# Kaggle dataset; anyone can rebuild it, so it doesn't belong in git)
+data/
+graph.json
+
 # Editor / OS noise
 .vscode/
 .idea/

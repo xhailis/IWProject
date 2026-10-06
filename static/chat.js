@@ -3,9 +3,13 @@
 
   Responsibilities:
     1. Keep the conversation history (in a plain array, in memory).
-    2. Draw messages on the magnetic board and talk to Flask.
+    2. Draw messages on the magnetic board, and ask Noa for replies
+       (through callModel() from callModel.js, which must load first).
     3. Start over when the board is fully wiped: eraser.js announces that
        with an "endConvo" event, and this file listens for it.
+    4. Hand the finished thread on: after saving it, this file announces
+       "conversation-saved" (with the thread attached) for anyone who
+       wants it -- today, the conversation map in subgraph.js.
 
   chat.js never talks to eraser.js directly (and vice versa). The eraser
   only knows "the board was wiped end to end"; what that MEANS for the
@@ -37,7 +41,8 @@ const conversation = [];
 /*
   The thread that was on the board when it was last wiped end to end.
   Only the most recent one is kept; the next full wipe replaces it.
-  Nothing reads this yet -- it's there to be used later.
+  It is also sent along with the "conversation-saved" event (see
+  endConversation), which is how subgraph.js gets it.
 */
 let lastEndedConversation = null;
 
@@ -52,6 +57,9 @@ let conversationNumber = 1;
 
 // Guards against double-sending while a request is in flight.
 let waitingForReply = false;
+
+// The Flask route that returns Noa's next reply.
+const CHAT_URL = "/api/chat";
 
 // The line Noa "draws" on an empty board. Drawn by the page only, never
 // added to `conversation` -- putting words in the model's mouth would
@@ -175,16 +183,11 @@ async function sendMessage() {
   const thinkingBubble = addThinkingBubble();
 
   try {
-    // 2. POST the whole conversation. The server is stateless, so the full
+    // 2. Send the whole conversation. The server is stateless, so the full
     //    history goes over the wire every time -- that's how Noa remembers
-    //    what you said three messages ago.
-    const response = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: conversation }),
-    });
-
-    const data = await response.json();
+    //    what you said three messages ago. callModel() returns the reply
+    //    or throws a ModelCallError with a message ready to show.
+    const data = await callModel(CHAT_URL, { messages: conversation });
 
     // 3. Remove the placeholder. (If the eraser already wiped it, remove()
     //    on a detached element simply does nothing.)
@@ -194,28 +197,17 @@ async function sendMessage() {
     // conversation that no longer exists, so drop it.
     if (sentDuring !== conversationNumber) return;
 
-    /*
-      fetch only rejects on a network-level failure; an HTTP 500 still
-      resolves successfully. So we check response.ok ourselves -- the single
-      most common gotcha with fetch.
-    */
-    if (!response.ok) {
-      addMessage("error", data.error || "Something went wrong.");
-      // Roll back the failed turn so a retry doesn't send it twice.
-      conversation.pop();
-      return;
-    }
-
     // 4. Success: show it and remember it as Noa's turn.
     addMessage("student", data.reply);
     conversation.push({ role: "assistant", content: data.reply });
 
   } catch (error) {
-    // The server is down or the connection dropped: there was never a
-    // response to inspect.
+    // Any failure -- the server's own error, or no server at all. The
+    // message was already written for people by callModel (or the server).
     thinkingBubble.remove();
     if (sentDuring !== conversationNumber) return;
-    addMessage("error", "Could not reach the server. Is it still running?");
+    addMessage("error", error.message);
+    // Roll back the failed turn so a retry doesn't send it twice.
     conversation.pop();
 
   } finally {
@@ -246,6 +238,20 @@ function endConversation() {
   // "draw" the opening line again on the fresh board.
   chatEl.replaceChildren();
   setTimeout(drawGreeting, GREETING_DELAY_MS);
+
+  /*
+    Announce the saved thread. Why a second event instead of having
+    subgraph.js listen to "endConvo" too? Two listeners on the same event
+    run in the order they were added -- i.e. in <script> order -- so the
+    map could run before this function had saved anything. Firing
+    "conversation-saved" from HERE, after the save, makes the order part
+    of the design rather than an accident of the HTML. The thread rides in
+    event.detail, so listeners don't have to reach into this file's
+    variables.
+  */
+  document.dispatchEvent(new CustomEvent("conversation-saved", {
+    detail: { thread: lastEndedConversation },
+  }));
 }
 
 // ---------------------------------------------------------------------------

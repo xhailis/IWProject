@@ -1,0 +1,236 @@
+/*
+  subgraph.css -- the conversation map window: a corkboard in a wooden
+  frame, with paper notes, push pins and red string.
+
+  Builds on style.css (colour variables, wood grain, the shared close
+  knob). The map itself is an SVG that subgraph.js draws with D3; the
+  rules for its parts are in the second half of this file.
+*/
+
+/* ---------- The window: a wooden frame ---------- */
+
+#subgraph-dialog {
+  /*
+    The cork texture, defined here because only this window uses it. Same
+    trick as the wood grain in style.css: SVG noise (feTurbulence), this
+    time fine and round instead of stretched, tinted into dark and light
+    specks over a flat cork colour.
+  */
+  --cork-specks: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='360'><filter id='d'><feTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.36  0 0 0 0 0.21  0 0 0 0 0.08  0 0 0 3.2 -1.55'/></filter><filter id='l'><feTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='1' seed='9' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.98  0 0 0 0 0.88  0 0 0 0 0.72  0 0 0 2.6 -1.3'/></filter><rect width='100%' height='100%' filter='url(%23d)'/><rect width='100%' height='100%' filter='url(%23l)'/></svg>");
+  --cork: #c99a66;
+  --string: #b8261d;
+
+  width: 1040px;
+  height: 800px;                 /* style.css caps both to the window */
+  padding: 16px 20px 18px;
+  border: none;
+  border-radius: 20px;
+  color: var(--ink);
+  font-family: var(--font-hand);
+  background: var(--grain-h), linear-gradient(180deg, var(--wood-light), var(--wood));
+  box-shadow:
+    inset 0 3px 0 rgba(255,255,255,.55),
+    inset 0 -5px 0 rgba(122,79,37,.35),
+    inset 0 0 0 7px rgba(122,79,37,.16),
+    0 24px 60px rgba(40,20,5,.5);
+}
+/*
+  Only while open: setting `display` on a closed <dialog> would show it.
+  A column of head / board / footer, where the board takes the free height.
+*/
+#subgraph-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+#subgraph-dialog::backdrop { background: rgba(40,25,10,.55); }
+
+/*
+  The states below set their own `display`, which would beat the browser's
+  built-in [hidden] { display: none }. This puts `hidden` back in charge.
+*/
+#subgraph-dialog [hidden] { display: none !important; }
+
+.cork-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cork-head h2 {
+  margin: 0;
+  font-family: var(--font-hand-display); font-weight: 700;
+  font-size: 30px; line-height: 1.1;
+  text-shadow: 0 1px 0 rgba(255,255,255,.4);
+}
+
+/* ---------- The corkboard ---------- */
+
+.cork {
+  position: relative;
+  flex: 1;
+  min-height: 0;                 /* lets it shrink below the SVG's natural size */
+  border-radius: 10px;
+  overflow: hidden;
+  background:
+    var(--cork-specks),
+    radial-gradient(ellipse at 50% 40%, rgba(255,235,200,.25), transparent 70%),
+    var(--cork);
+  box-shadow:
+    inset 0 0 0 3px var(--wood-deep),          /* the gap between frame and cork */
+    inset 0 6px 14px rgba(60,35,10,.45);
+}
+
+/* Loading and problem: a paper note in the middle of the cork. */
+.cork-state {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px;
+  padding: 20px;
+  text-align: center;
+}
+
+.cork-paper {
+  position: relative;
+  max-width: 440px;
+  margin: 0;
+  padding: 18px 24px 16px;
+  background: var(--paper);
+  box-shadow: 0 6px 12px rgba(60,35,10,.35);
+  font-size: 23px; line-height: 1.3;
+  transform: rotate(-1.2deg);
+}
+/* the push pin holding it up */
+.cork-paper::before {
+  content: "";
+  position: absolute; left: 50%; top: -7px;
+  width: 16px; height: 16px; margin-left: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff 0 18%, transparent 30%), var(--red);
+  box-shadow: 0 2px 3px rgba(0,0,0,.35);
+}
+/* a problem: the dotted red outline of the "no cheating" note */
+.cork-paper.problem {
+  border: 3px dotted var(--red);
+  border-radius: 8px;
+  font-size: 21px;
+  transform: rotate(.8deg);
+}
+
+/*
+  "Mapping..." animation: three push pins hopping in turn, the corkboard
+  version of Noa's thinking dots. Each pin gets a later animation-delay.
+*/
+.pin-hop { display: flex; gap: 18px; }
+.pin-hop span {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff 0 16%, transparent 28%), var(--k);
+  box-shadow: 0 3px 4px rgba(0,0,0,.35);
+  animation: pin-hop 1.1s ease-in-out infinite;
+}
+.pin-hop span:nth-child(1) { --k: var(--red); }
+.pin-hop span:nth-child(2) { --k: var(--blue);   animation-delay: .15s; }
+.pin-hop span:nth-child(3) { --k: var(--yellow); animation-delay: .3s; }
+@keyframes pin-hop {
+  0%, 60%, 100% { transform: translateY(0); }
+  30%           { transform: translateY(-14px); }
+}
+
+/* "Try again": a wooden block you press, like the Settings "Add" brick. */
+.block-button {
+  padding: 8px 22px 9px;
+  border: none; border-radius: 8px;
+  background: var(--grain-h), linear-gradient(180deg, #f3dcaf, #deb67a);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.6),
+    0 5px 0 var(--wood-edge),
+    0 7px 7px rgba(50,28,6,.35);
+  font-family: var(--font-hand-display); font-weight: 700; font-size: 20px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.block-button:active { transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255,255,255,.6), 0 1px 0 var(--wood-edge); }
+
+/* ---------- The map (SVG drawn by subgraph.js) ---------- */
+
+.cork-map { position: absolute; inset: 0; }
+.cork-map svg { display: block; width: 100%; height: 100%; }
+
+/* Rings: dotted pencil lines, one per hop count. */
+.ring {
+  fill: none;
+  stroke: rgba(61,36,16,.6);
+  stroke-width: 2.6;
+  stroke-dasharray: 0.1 8;
+  stroke-linecap: round;          /* turns the tiny dashes into round dots */
+}
+.ring.far { stroke-dasharray: 7 8; stroke-width: 1.6; stroke: rgba(61,36,16,.38); }
+.ring-label {
+  font-family: var(--font-hand);
+  font-size: 17px;
+  fill: rgba(61,36,16,.9);
+  text-anchor: middle;
+  dominant-baseline: central;
+  /* a halo in the cork colour, painted under the letters, so the dotted
+     ring line doesn't run through the words */
+  paint-order: stroke;
+  stroke: var(--cork);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+}
+
+/* The paper notes; fill colour and size are set per note by subgraph.js. */
+.note rect { stroke: rgba(80,50,20,.12); stroke-width: 1; }
+.note .share {
+  font-family: var(--font-hand-display); font-weight: 700;
+  fill: rgba(61,36,16,.78);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* String: width and opacity per string, by distance (subgraph.js). */
+.string { fill: none; stroke: var(--string); stroke-linecap: round; }
+
+/* Push pins: a coloured head with a small highlight. */
+.pin .head { stroke: rgba(0,0,0,.25); stroke-width: 1; }
+.pin .shine { fill: rgba(255,255,255,.75); }
+
+/* Name tags under the notes. */
+.caption rect { fill: var(--paper); }
+.caption text {
+  font-family: var(--font-hand);
+  font-size: 16px;
+  fill: var(--ink);
+  text-anchor: middle;
+}
+.caption.centre text { font-family: var(--font-hand-display); font-weight: 700; font-size: 18px; }
+
+/* ---------- Under the board: legend and "also discussed" ---------- */
+
+.cork-footer {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 6px 22px;
+  font-size: 18px; line-height: 1.3;
+  color: var(--ink-soft);
+}
+.cork-legend { margin: 0; }
+.unmatched { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.unmatched ul {
+  display: flex; flex-wrap: wrap; gap: 6px 8px;
+  margin: 0; padding: 0;
+  list-style: none;
+}
+/* each one a small paper tag, at a slight slant (--tilt from subgraph.js) */
+.unmatched li {
+  padding: 1px 10px 2px;
+  background: var(--paper);
+  border-radius: 3px;
+  box-shadow: 0 2px 3px rgba(60,35,10,.3);
+  color: var(--ink);
+  transform: rotate(var(--tilt, 0deg));
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 760px) {
+  #subgraph-dialog { padding: 12px 12px 14px; border-radius: 16px; }
+  .cork-head h2 { font-size: 24px; }
+  .cork-paper { font-size: 20px; }
+  .cork-footer { font-size: 16px; }
+}
+
+/* Respect "reduce motion": the pins wait without hopping. */
+@media (prefers-reduced-motion: reduce) {
+  .pin-hop span { animation: none; }
+}

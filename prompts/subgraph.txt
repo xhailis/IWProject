@@ -1,0 +1,5 @@
+Analyze this conversation and identify the topics it was about, as English Wikipedia article titles. The titles will be matched against the nodes of a Wikipedia link graph, so only include topics that are relevant in some way to the conversation.
+
+Give each topic a "value" based on how relevant it is: how much of the conversation was about that topic. Values are shares of the conversation and must add up to 100. Each value sets the size of that topic in the drawn graph.
+
+Do not work out links or distances between topics: those are measured from the link graph itself.

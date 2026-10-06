@@ -1,15 +1,21 @@
 """
 app.py -- the entire backend for the AI-student learning app.
 
-The whole server is one file on purpose. It only has three jobs:
+The whole server is one file on purpose. It only has these jobs:
 
   1. Serve the single HTML page.
   2. Accept a conversation from the browser.
   3. Forward that conversation (plus the student system prompt) to the
       AI Sandbox and hand the reply back to the browser.
+  4. When a conversation ends, ask the AI which Wikipedia topics it was
+      about, and turn those into a map (POST /api/subgraph). The graph
+      work itself lives in wiki_graph.py; this file only does the HTTP and
+      AI parts of it.
 
 """
 
+import json
+import math
 import os
 
 from flask import Flask, jsonify, render_template, request
@@ -19,6 +25,9 @@ from portkey_ai import Portkey
 # settings) live in their own module so this file stays about talking to
 # the AI. See settings.py for how the values travel to the browser.
 from settings import DEFAULT_RESEARCH_SITES
+
+# The Wikipedia link graph: loading it and measuring distances in it.
+import wiki_graph
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -58,6 +67,29 @@ PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "student.txt")
 # can't send a megabyte of text to the API on your account's dime.
 MAX_MESSAGES = 100
 MAX_MESSAGE_CHARS = 10000
+
+# --- The conversation map (POST /api/subgraph) ------------------------------
+# Kept separate from the chat settings above: this call wants the opposite
+# temperament. Noa's chat should be lively; picking topics should be
+# consistent, so the temperature is low.
+SUBGRAPH_MODEL_NAME = MODEL_NAME     # same model as the chat, by decision
+SUBGRAPH_TEMPERATURE = 0.2
+SUBGRAPH_MAX_TOKENS = 1500           # 20 titles + values fit with room to spare
+SUBGRAPH_MAX_TOPICS = 20
+
+# The editable half of the instructions (what to look for, how to score it).
+SUBGRAPH_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "subgraph.txt")
+
+# The fixed half: the exact reply format parse_topics() below relies on.
+# It lives in code, not in subgraph.txt, because it is a contract between
+# the AI and this file -- editing the prompt's wording must never be able
+# to break the parser.
+SUBGRAPH_JSON_CONTRACT = (
+    "Respond with JSON only (no prose, no code fences), exactly: "
+    '{"topics": [{"title": "<exact English Wikipedia article title>", "value": <number>}]} '
+    f"At most {SUBGRAPH_MAX_TOPICS} topics, no duplicates; values > 0, sum = 100. "
+    'Use canonical article titles, e.g. "Rayleigh scattering".'
+)
 
 
 app = Flask(__name__)
@@ -153,6 +185,99 @@ def validate_messages(raw_messages):
         clean.append({"role": role, "content": content})
 
     return clean
+
+
+# ---------------------------------------------------------------------------
+# The conversation map: prompt in, topics out
+# ---------------------------------------------------------------------------
+
+def load_subgraph_prompt():
+    """prompts/subgraph.txt plus the fixed JSON contract, read fresh each time.
+
+    Read per request for the same reason as the student prompt: edit the
+    file, end another conversation, see the effect -- no restart.
+    """
+    try:
+        with open(SUBGRAPH_PROMPT_PATH, "r", encoding="utf-8") as f:
+            instructions = f.read().strip()
+    except FileNotFoundError:
+        raise RuntimeError(
+            "Could not find prompts/subgraph.txt. The AI needs that file to "
+            "know how to map a conversation."
+        )
+    return instructions + "\n\n" + SUBGRAPH_JSON_CONTRACT
+
+
+def transcript_of(messages):
+    """The conversation as one plain-text transcript, in the page's words.
+
+    Why one user message holding a transcript, instead of resending the
+    original user/assistant turns? Because this is a different task: the AI
+    is *reading* a finished conversation, not continuing it. Sent as turns,
+    the model would tend to reply as Noa. As a transcript, the whole thing
+    is clearly material to analyse.
+
+    Turns are separated by a blank line, since a single message can itself
+    contain line breaks.
+    """
+    speaker = {"user": "You", "assistant": "Noa"}
+    return "\n\n".join(f"{speaker[m['role']]}: {m['content']}" for m in messages)
+
+
+def parse_topics(reply):
+    """Pull the topic list out of the AI's reply.
+
+    Returns [{"title": str, "value": number}, ...], highest value first, or
+    raises ValueError.
+
+    Models don't always follow "JSON only" -- they may wrap it in ```json
+    fences or add a sentence before it. Rather than trust the format,
+    take the text from the first "{" to the last "}" and parse that, which
+    handles all of those cases.
+
+    Then every entry is checked on its own, and a bad one is skipped
+    rather than failing the whole map: one malformed topic shouldn't cost
+    you the other nineteen.
+    """
+    start, end = reply.find("{"), reply.rfind("}")
+    if start == -1 or end < start:
+        raise ValueError("no JSON object in the reply")
+    data = json.loads(reply[start:end + 1])      # raises ValueError if invalid
+
+    raw_topics = data.get("topics") if isinstance(data, dict) else None
+    if not isinstance(raw_topics, list):
+        raise ValueError("the reply has no 'topics' list")
+
+    topics = []
+    seen = set()
+    for item in raw_topics:
+        if not isinstance(item, dict):
+            continue
+        title = item.get("title")
+        value = item.get("value")
+        if not isinstance(title, str) or not title.strip():
+            continue
+        # bool is a subclass of int in Python, so True would otherwise pass
+        # as the number 1. isfinite() rejects NaN and Infinity, which
+        # Python's json module accepts.
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        if not math.isfinite(value) or value <= 0:
+            continue
+        # Case-insensitive duplicates ("Light" and "light") keep the first.
+        key = title.strip().casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        topics.append({"title": title.strip(), "value": value})
+
+    if not topics:
+        raise ValueError("the reply contained no usable topics")
+
+    # Highest value first, then cap. sort() is stable, so ties keep the
+    # order the AI gave them -- which also decides the centre on a tie.
+    topics.sort(key=lambda t: t["value"], reverse=True)
+    return topics[:SUBGRAPH_MAX_TOPICS]
 
 
 # ---------------------------------------------------------------------------
@@ -254,6 +379,79 @@ def chat():
         return jsonify({"error": "The AI returned an empty response."}), 502
 
     return jsonify({"reply": reply})
+
+
+@app.route("/api/subgraph", methods=["POST"])
+def subgraph():
+    """Map a finished conversation onto the Wikipedia link graph.
+
+        request  : {"messages": [...]}   the ended thread, same shape as /api/chat
+        response : {"center", "maxHops", "nodes", "edges", "unmatched"}
+                   (see wiki_graph.build_subgraph), or {"error": str}
+
+    The AI never sees the graph: it would be millions of links. It only
+    names the topics (as Wikipedia titles) and how much of the
+    conversation each took up. Finding those titles in the graph and
+    counting the links between them happens here, exactly, in wiki_graph.
+    """
+    # --- 1. Validate the conversation (same rules as the chat) -------------
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Request body must be JSON."}), 400
+    try:
+        messages = validate_messages(payload.get("messages"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    # --- 2. Make sure the graph is there BEFORE paying for an AI call ------
+    # 503 "Service Unavailable": the request is fine, a setup step is missing.
+    try:
+        graph = wiki_graph.load_graph()
+    except wiki_graph.GraphNotReady as e:
+        return jsonify({"error": str(e)}), 503
+
+    try:
+        system_prompt = load_subgraph_prompt()
+        client = get_client()
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 500
+
+    # --- 3. Ask the AI for the topics ---------------------------------------
+    try:
+        response = client.chat.completions.create(
+            model=SUBGRAPH_MODEL_NAME,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": transcript_of(messages)},
+            ],
+            temperature=SUBGRAPH_TEMPERATURE,
+            max_tokens=SUBGRAPH_MAX_TOKENS,
+        )
+        reply = response.choices[0].message.content or ""
+    except Exception as e:
+        # Same reasoning as in chat(): any gateway/network failure becomes
+        # one readable sentence, with the details in the terminal.
+        detail = getattr(e, "message", None) or str(e)
+        print(f"[AI Sandbox error, subgraph] {type(e).__name__}: {detail}")
+        return jsonify({
+            "error": "The AI Sandbox request failed. Check the terminal "
+                     "running this server for details."
+        }), 502
+
+    # --- 4. Read the topics out of the reply ---------------------------------
+    try:
+        topics = parse_topics(reply)
+    except ValueError as e:
+        # Log the raw reply: when a prompt edit breaks the format, this is
+        # the line you'll want to see.
+        print(f"[Subgraph] Could not read the AI's topics ({e}). Reply was:\n{reply}")
+        return jsonify({
+            "error": "Noa's answer wasn't in the expected format, so there "
+                     "was nothing to map. Try again."
+        }), 502
+
+    # --- 5. Find them in the graph and measure the distances ---------------
+    return jsonify(wiki_graph.build_subgraph(graph, topics))
 
 
 if __name__ == "__main__":

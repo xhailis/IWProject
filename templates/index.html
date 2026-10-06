@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='settings.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pinball.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='eraser.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='subgraph.css') }}">
 </head>
 <body>
 
@@ -147,7 +148,7 @@
   <div class="cheat-note" id="cheat-note" role="alert" hidden></div>
 
   <!--
-    The two overlays. Both use the built-in <dialog> element: showModal()
+    The overlays. All use the built-in <dialog> element: showModal()
     gives a dimmed backdrop, blocks the page behind, keeps keyboard focus
     inside, and closes on Esc -- all without extra code.
   -->
@@ -192,6 +193,46 @@
   </dialog>
 
   <!--
+    The conversation map: a corkboard in a wooden frame. subgraph.js opens
+    it when a conversation with at least 3 of your messages is wiped.
+    The board shows one state at a time -- mapping / problem / map -- and
+    subgraph.js switches between them with the `hidden` attribute.
+  -->
+  <dialog id="subgraph-dialog" aria-labelledby="subgraph-title">
+    <div class="cork-head">
+      <h2 id="subgraph-title">Map of our conversation</h2>
+      <button type="button" class="knob-close" id="subgraph-close" aria-label="Close the map">&#x2715;</button>
+    </div>
+
+    <div class="cork">
+      <!-- 1. Waiting for Noa. role="status" makes screen readers announce it. -->
+      <div class="cork-state" id="subgraph-loading" role="status" hidden>
+        <div class="pin-hop" aria-hidden="true"><span></span><span></span><span></span></div>
+        <p class="cork-paper">Noa is mapping the conversation&hellip;</p>
+      </div>
+
+      <!-- 2. Something went wrong (or nothing could be pinned). -->
+      <div class="cork-state" id="subgraph-problem" role="alert" hidden>
+        <p class="cork-paper problem" id="subgraph-problem-text"></p>
+        <button type="button" class="block-button" id="subgraph-retry">Try again</button>
+      </div>
+
+      <!-- 3. The map itself, drawn into the SVG by subgraph.js with D3. -->
+      <div class="cork-map" id="subgraph-map" hidden>
+        <svg id="subgraph-svg" role="img"></svg>
+      </div>
+    </div>
+
+    <div class="cork-footer" id="subgraph-footer" hidden>
+      <p class="cork-legend" id="subgraph-legend">Bigger note = more of the conversation. Thicker string = fewer Wikipedia links apart.</p>
+      <div class="unmatched" id="subgraph-unmatched" hidden>
+        <span>Also discussed, not in the dataset:</span>
+        <ul id="subgraph-unmatched-list"></ul>
+      </div>
+    </div>
+  </dialog>
+
+  <!--
     The default research sites from settings.py, handed over by Flask.
     type="application/json" makes it inert data the browser never runs;
     `tojson` converts the Python list and escapes < and > so a site name
@@ -203,15 +244,28 @@
     Loaded at the end of <body> so the elements above already exist by the
     time each script runs. Classic scripts share one global scope and run
     in this order, which matters:
+      - callModel.js defines `callModel()`, the one way the page asks the
+        AI for anything; chat.js and subgraph.js both use it, so it
+        comes first.
       - settings.js creates `appSettings` and `openSettings()`, which
         research.js and pinball.js use, so it comes before them.
       - chat.js and eraser.js only talk through the "endConvo" event, so
-        their order doesn't matter.
+        their order doesn't matter. The same goes for chat.js and
+        subgraph.js ("conversation-saved").
+      - D3 (the graph-drawing library) must come before subgraph.js, which
+        uses its global `d3`. It is loaded from the jsDelivr CDN at an
+        exact version (7.9.0), so an update to D3 can never change the map
+        under you. It goes last, so a slow or unreachable CDN can only
+        delay the map, never the chat. If it fails to load, subgraph.js
+        notices that `d3` is missing and says so in the map window.
   -->
+  <script src="{{ url_for('static', filename='callModel.js') }}"></script>
   <script src="{{ url_for('static', filename='chat.js') }}"></script>
   <script src="{{ url_for('static', filename='settings.js') }}"></script>
   <script src="{{ url_for('static', filename='research.js') }}"></script>
   <script src="{{ url_for('static', filename='pinball.js') }}"></script>
   <script src="{{ url_for('static', filename='eraser.js') }}"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="{{ url_for('static', filename='subgraph.js') }}"></script>
 </body>
 </html>
