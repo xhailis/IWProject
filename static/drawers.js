@@ -5,11 +5,13 @@
     1. keeps that drawer pulled out and opens the thought bubble straight
        away, thinking, with a trail of little bubbles back to the drawer;
     2. asks the server (POST /api/drawer, through callModel) for a random
-       topic: the word sent is the label + " History" ("Any" sends just
-       "History");
+       topic: what each drawer sends is a period of history with rough
+       dates, e.g. "History before ~300 AD" (see requestWordFor);
     3. writes the topic in the bubble, with a button that puts
        "Did you know that [topic]... (hint)" into the doodle pad, the hint
-       selected so whatever you type replaces it.
+       selected so whatever you type replaces it, and a dice button that
+       asks the same drawer again for something different (a "reroll",
+       which tells the model which topics to avoid).
 
   Closing the bubble (a click outside it, or Esc) works at any time; if it
   is still thinking, the request is cancelled.
@@ -54,6 +56,23 @@ const CLOUD_CENTRE_Y = 200;
 const CLOUD_REACH_X = 262 + 38;
 const CLOUD_REACH_Y = 146 + 38;
 
+/*
+  Rerolling. A reroll sends the drawer's usual text plus a second line:
+    Do NOT give me "A", "B" or "C". <REROLL_INSTRUCTION>
+  listing the last REROLL_AVOID_COUNT topics this bubble has shown. The
+  whole message must fit in DRAWER_MAX_MESSAGE_CHARS, which has to match
+  DRAWER_MAX_WORD_CHARS in app.py (the server refuses anything longer);
+  if a list of long topics wouldn't fit, the oldest ones are left out.
+*/
+const REROLL_INSTRUCTION = "Try to give me something relatively far away, but still within the same era of history.";
+const REROLL_AVOID_COUNT = 5;
+const DRAWER_MAX_MESSAGE_CHARS = 300;
+
+// How long the die's tumble lasts (matches die-roll in drawers.css). The
+// thinking dots wait until it's over, so the throw can be seen.
+const DIE_TUMBLE_MS = 500;
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
 // ---------------------------------------------------------------------------
 // Elements
 // ---------------------------------------------------------------------------
@@ -65,6 +84,7 @@ const cloudTopicText = document.getElementById("cloud-topic");
 const cloudErrorText = document.getElementById("cloud-error-text");
 const cloudChatButton = document.getElementById("cloud-chat");
 const cloudRetryButton = document.getElementById("cloud-retry");
+const cloudDiceButton = document.getElementById("cloud-dice");
 const cloudTrail = document.getElementById("cloud-trail");
 const chatPad = document.getElementById("input");          // the doodle pad
 
@@ -73,8 +93,9 @@ const chatPad = document.getElementById("input");          // the doodle pad
 // ---------------------------------------------------------------------------
 
 let openDrawer = null;       // the drawer <button> whose bubble is showing
-let drawerWord = "";         // what that drawer asks for, e.g. "Ancient History"
+let drawerWord = "";         // what that drawer asks for, e.g. "History before ~300 AD"
 let drawerTopic = "";        // the topic the bubble is showing
+let shownTopics = [];        // every topic this bubble has shown, oldest first
 
 /*
   The request in flight, if any. Its AbortController's signal goes to
@@ -87,12 +108,27 @@ let drawerRequest = null;
 // The word each drawer sends
 // ---------------------------------------------------------------------------
 
+/*
+  What each drawer sends to the model, by the label on its tape. Names
+  like "Pre-Modern" mean different things to different people (and to the
+  model), so each period is spelled out with rough dates instead. "Any"
+  just sends "History", which already means any period.
+*/
+const DRAWER_REQUESTS = {
+  "Any":         "History",
+  "Ancient":     "History before ~300 AD",
+  "Middle Ages": "History between ~300 AD and ~1450 AD",
+  "Pre-Modern":  "History between ~1450 AD and ~1800",
+  "Modern":      "History between ~1800 and the present",
+};
+
 /**
- * The label + " History" ("Ancient" -> "Ancient History"). "Any" is the
- * one exception: it sends just "History", which already means any period.
+ * The text a drawer sends, e.g. "Ancient" -> "History before ~300 AD".
+ * A drawer added to settings.py without an entry above falls back to
+ * label + " History", so it still works.
  */
 function requestWordFor(label) {
-  return label === "Any" ? "History" : `${label} History`;
+  return DRAWER_REQUESTS[label] ?? `${label} History`;
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +147,7 @@ function openTopicDrawer(label) {
 
   openDrawer = drawer;
   drawerWord = requestWordFor(label);
+  shownTopics = [];                               // a fresh bubble avoids nothing yet
   drawer.classList.add("is-open");
 
   cloudDialog.showModal();
@@ -119,27 +156,44 @@ function openTopicDrawer(label) {
 }
 
 /**
- * Ask the server for a topic for `drawerWord`, and show the answer (or
- * the problem) in the bubble. Also what "Try again" runs.
+ * Ask the server for a topic for this drawer, and show the answer (or the
+ * problem) in the bubble. Also what "Try again" and the dice run.
+ *
+ * Options (both used by the dice):
+ *   thinkingDelay : wait this many ms before swapping to the thinking
+ *                   dots, so the die's tumble stays visible. If the
+ *                   answer arrives first, the dots never show at all.
+ *   focusAfter    : the button to focus once the topic is shown (the chat
+ *                   button by default), so keyboard users can keep going.
  */
-async function askForTopic() {
+async function askForTopic({ thinkingDelay = 0, focusAfter = cloudChatButton } = {}) {
   if (drawerRequest) drawerRequest.abort();       // only one request at a time
   const controller = new AbortController();
   drawerRequest = controller;
-  showCloudState("thinking");
+
+  // Show the dots now, or after the delay if we're still waiting by then.
+  let thinkingTimer = null;
+  if (thinkingDelay > 0) {
+    thinkingTimer = setTimeout(() => {
+      if (controller === drawerRequest) showCloudState("thinking");
+    }, thinkingDelay);
+  } else {
+    showCloudState("thinking");
+  }
 
   try {
-    const data = await callModel(DRAWER_URL, { word: drawerWord }, {
+    const data = await callModel(DRAWER_URL, { word: drawerMessage() }, {
       signal: controller.signal,
     });
     // A newer request replaced this one, or the bubble was closed: ignore it.
     if (controller !== drawerRequest) return;
 
     drawerTopic = data.topic;
+    shownTopics.push(drawerTopic);
     cloudTopicText.textContent = drawerTopic;   // textContent: the topic is untrusted text
     showCloudState("topic");
-    // For keyboard users: the next Tab or Enter lands on the chat button.
-    cloudChatButton.focus({ preventScroll: true });
+    // For keyboard users: the next Tab or Enter lands on a sensible button.
+    focusAfter.focus({ preventScroll: true });
 
   } catch (error) {
     // Closing the bubble cancels the request on purpose: nothing to show.
@@ -155,13 +209,63 @@ async function askForTopic() {
     showCloudState("error");
 
   } finally {
+    clearTimeout(thinkingTimer);
     if (controller === drawerRequest) drawerRequest = null;
   }
+}
+
+/**
+ * What to send for this drawer. The first time: just its text, e.g.
+ * "History before ~300 AD". Once the bubble has shown a topic (so for a
+ * reroll, or "Try again" after a failed reroll), a second line says what
+ * to avoid:
+ *
+ *   History before ~300 AD
+ *   Do NOT give me "Roman Aqueducts" or "Spartan Agoge". Try to give me ...
+ */
+function drawerMessage() {
+  if (shownTopics.length === 0) return drawerWord;
+
+  let avoid = shownTopics.slice(-REROLL_AVOID_COUNT);    // the most recent ones
+  let message = rerollMessage(avoid);
+  // Too long for the server? Leave out the oldest topics, but keep at least
+  // the one on screen now.
+  while (message.length > DRAWER_MAX_MESSAGE_CHARS && avoid.length > 1) {
+    avoid = avoid.slice(1);
+    message = rerollMessage(avoid);
+  }
+  return message;
+}
+
+/** The two-line reroll message for a list of topics to avoid. */
+function rerollMessage(avoid) {
+  const quoted = avoid.map((topic) => `"${topic}"`);
+  // "A" / "A" or "B" / "A", "B" or "C"
+  const list = quoted.length === 1
+    ? quoted[0]
+    : `${quoted.slice(0, -1).join(", ")} or ${quoted[quoted.length - 1]}`;
+  return `${drawerWord}\nDo NOT give me ${list}. ${REROLL_INSTRUCTION}`;
+}
+
+/** The dice: throw the die and ask the same drawer for something else. */
+function rollAgain() {
+  // Restart the tumble even if it's still playing from a quick double click.
+  cloudDiceButton.classList.remove("rolling");
+  void cloudDiceButton.offsetWidth;               // makes the browser notice the class was gone
+  cloudDiceButton.classList.add("rolling");
+
+  askForTopic({
+    thinkingDelay: reduceMotion.matches ? 0 : DIE_TUMBLE_MS,
+    focusAfter: cloudDiceButton,
+  });
 }
 
 /** Show one of the bubble's three states: "thinking", "topic" or "error". */
 function showCloudState(state) {
   cloudBubble.dataset.state = state;
+  // The dice button is hidden in the other states; a tumble still going on
+  // it is over (in case the browser doesn't report the cancel, see Events).
+  if (state !== "topic") cloudDiceButton.classList.remove("rolling");
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +345,18 @@ drawerShelf.addEventListener("click", (event) => {
 });
 
 cloudChatButton.addEventListener("click", chatAboutTopic);
-cloudRetryButton.addEventListener("click", askForTopic);
+// Arrow functions, so the click event isn't passed in as askForTopic's options.
+cloudRetryButton.addEventListener("click", () => askForTopic());
+cloudDiceButton.addEventListener("click", rollAgain);
+/*
+  Take .rolling off when the tumble ends -- or is cut short, which happens
+  when the bubble switches to the thinking dots and hides the button
+  ("animationcancel"). Otherwise the class would still be there when the
+  button reappears with the new topic, and the die would tumble again.
+*/
+for (const type of ["animationend", "animationcancel"]) {
+  cloudDiceButton.addEventListener(type, () => cloudDiceButton.classList.remove("rolling"));
+}
 
 /*
   Close on a click outside the bubble. A click on the dimmed backdrop is

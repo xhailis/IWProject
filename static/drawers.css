@@ -299,8 +299,14 @@
   color: var(--cloud-line);
   text-wrap: balance;
 }
-.cloud-chat {
+/* The chat button and the dice, side by side. */
+.cloud-actions {
+  display: flex; align-items: center; justify-content: center;
+  gap: 10px;
   max-width: 100%;
+}
+.cloud-chat {
+  min-width: 0;                  /* may wrap onto two lines rather than push the die out */
   padding: 9px 18px 10px;
   border: 2.5px solid var(--cloud-line); border-radius: 999px;
   background: var(--mag-noa);
@@ -310,6 +316,35 @@
   cursor: pointer;
 }
 .cloud-chat:active { transform: translate(-2px, 2px); box-shadow: -1px 1px 0 var(--cloud-line); }
+
+/*
+  The dice button: a round button in the same comic outline, with a white
+  die inside. A click "throws" the die: drawers.js adds .rolling, which
+  plays one tumble (spin + small hop, ~0.5s) and is removed when it ends.
+  The end angle (348deg) looks the same as the resting one (-12deg), so
+  there's no jump when the class comes off.
+*/
+.cloud-dice {
+  flex: none;
+  width: 46px; height: 46px;
+  padding: 0;
+  display: grid; place-items: center;
+  border: 2.5px solid var(--cloud-line); border-radius: 50%;
+  background: var(--cloud);
+  box-shadow: -3px 3px 0 var(--cloud-line);
+  cursor: pointer;
+}
+.cloud-dice:active { transform: translate(-2px, 2px); box-shadow: -1px 1px 0 var(--cloud-line); }
+.die { width: 28px; height: 28px; transform: rotate(-12deg); overflow: visible; }
+.die rect   { fill: var(--cloud); stroke: var(--cloud-line); stroke-width: 2.5; }
+.die circle { fill: var(--cloud-line); }
+.cloud-dice.rolling .die { animation: die-roll .5s cubic-bezier(.3, .7, .4, 1); }
+@keyframes die-roll {
+  0%   { transform: rotate(-12deg); }
+  35%  { transform: translateY(-8px) rotate(150deg); }
+  70%  { transform: translateY(1px) rotate(310deg); }
+  100% { transform: rotate(348deg); }
+}
 
 /* Something went wrong. */
 .cloud-error { flex-direction: column; align-items: center; gap: 14px; }
@@ -325,5 +360,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cloud, .trail, .cloud-dots span { animation: none; }
+  .cloud, .trail, .cloud-dots span, .cloud-dice.rolling .die { animation: none; }
 }

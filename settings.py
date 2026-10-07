@@ -42,8 +42,9 @@ DEFAULT_RESEARCH_SITES = [
 # they don't travel as JSON: index.html draws them directly with a Jinja
 # {% for %} loop over this list.
 #
-#   label  : written on the drawer's tape. drawers.js sends label + " History"
-#            to the model when it's clicked ("Any" sends just "History").
+#   label  : written on the drawer's tape. What the drawer sends to the model
+#            when it's clicked is set by label in DRAWER_REQUESTS (drawers.js),
+#            e.g. "Ancient" sends "History before ~300 AD".
 #   toys   : the name of the macro in templates/toys.html that draws the
 #            toys sticking out of this drawer.
 #   width  : the drawer's share of the shelf's width (they're all different,

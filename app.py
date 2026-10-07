@@ -99,9 +99,12 @@ DRAWER_MODEL_NAME = "gpt-4o-mini"
 DRAWER_TEMPERATURE = 1.0       # high on purpose: a different pick on each click
 DRAWER_MAX_TOKENS = 10         # "less than three words" fits with room to spare
 
-# The longest text the browser may send as "the word", e.g.
-# "Middle Ages History" is 19 characters.
-DRAWER_MAX_WORD_CHARS = 30
+# The longest text the browser may send as "the word". A first request is
+# one short line ("History between ~300 AD and ~1450 AD" is the longest, at
+# 37 characters); a reroll adds a second line naming up to 5 topics to
+# avoid. drawers.js keeps its messages under this (DRAWER_MAX_MESSAGE_CHARS
+# there must match).
+DRAWER_MAX_WORD_CHARS = 300
 
 DRAWER_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "drawer.txt")
 
@@ -552,11 +555,13 @@ def subgraph():
 def drawer():
     """Pick a random topic for a topic drawer.
 
-        request  : {"word": "Ancient History"}
+        request  : {"word": "History before ~300 AD"}
+                   or, for a reroll, two lines:
+                   {"word": "History before ~300 AD\nDo NOT give me \"Roman Aqueducts\". Try ..."}
         response : {"topic": "Roman Aqueducts"}   or {"error": str}
 
-    drawers.js decides the word (the drawer's label + " History"); this
-    route accepts any short text, so a new drawer needs no change here.
+    drawers.js decides the word (DRAWER_REQUESTS there); this route
+    accepts any short text, so a new drawer needs no change here.
     """
     # --- 1. Validate the word ---------------------------------------------------
     payload = request.get_json(silent=True)
@@ -566,7 +571,9 @@ def drawer():
     word = payload.get("word")
     if not isinstance(word, str) or not word.strip():
         return jsonify({"error": "Expected a 'word' to find a topic for."}), 400
-    word = " ".join(word.split())            # one line, single spaces
+    # Tidy the spacing but keep the line breaks: a reroll is two lines.
+    lines = (" ".join(line.split()) for line in word.strip().splitlines())
+    word = "\n".join(line for line in lines if line)
     if len(word) > DRAWER_MAX_WORD_CHARS:
         return jsonify({"error": "That word is too long."}), 400
 

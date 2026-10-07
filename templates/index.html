@@ -286,7 +286,22 @@
 
         <div class="cloud-answer" data-show="topic">
           <p class="cloud-topic" id="cloud-topic" aria-live="polite"></p>
-          <button type="button" class="cloud-chat" id="cloud-chat">Chat about this with Noa, and see where it leads you</button>
+          <div class="cloud-actions">
+            <button type="button" class="cloud-chat" id="cloud-chat">Chat about this with Noa, and see where it leads you</button>
+            <!--
+              Roll again: asks the same drawer for a different topic. Icon
+              only, so the label for screen readers and the tooltip say what
+              it does. The die is drawn here (five pips, tilted by CSS).
+            -->
+            <button type="button" class="cloud-dice" id="cloud-dice" aria-label="Roll another topic" title="Roll another topic">
+              <svg class="die" viewBox="0 0 32 32" aria-hidden="true">
+                <rect x="3" y="3" width="26" height="26" rx="6"/>
+                <circle cx="10.5" cy="10.5" r="2.6"/><circle cx="21.5" cy="10.5" r="2.6"/>
+                <circle cx="16" cy="16" r="2.6"/>
+                <circle cx="10.5" cy="21.5" r="2.6"/><circle cx="21.5" cy="21.5" r="2.6"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div class="cloud-error" data-show="error" role="alert">
