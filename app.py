@@ -48,8 +48,9 @@ import wiki_graph
 # The model to talk to. Check Portkey model list for available models
 MODEL_NAME = "claude-sonnet-5-5"
 
-# How creative the student is. 0 = very predictable, 1 = very loose.
-TEMPERATURE = 0.7
+# # How creative the student is. 0 = very predictable, 1 = very loose.
+# TEMPERATURE = 0.7 
+# sonnet 5-5 doesn't take TEMPERATURE
 
 # Upper bound on the length of a single student reply, in tokens.
 MAX_TOKENS = 800
@@ -68,7 +69,7 @@ MAX_MESSAGE_CHARS = 10000
 # temperament. Noa's chat should be lively; picking topics should be
 # consistent, so the temperature is low.
 SUBGRAPH_MODEL_NAME = MODEL_NAME     # same model as the chat, by decision
-SUBGRAPH_TEMPERATURE = 0.2
+# SUBGRAPH_TEMPERATURE = 0.2
 SUBGRAPH_MAX_TOKENS = 1500           # 20 titles + values fit with room to spare
 SUBGRAPH_MAX_TOPICS = 20
 
@@ -347,7 +348,7 @@ def chat():
         response = client.chat.completions.create(
             model=MODEL_NAME,
             messages=full_messages,
-            temperature=TEMPERATURE,
+            # temperature=TEMPERATURE, chosen model doesn't support temperature
             max_tokens=MAX_TOKENS,
         )
         reply = response.choices[0].message.content
@@ -419,7 +420,7 @@ def subgraph():
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": transcript_of(messages)},
             ],
-            temperature=SUBGRAPH_TEMPERATURE,
+            # temperature=SUBGRAPH_TEMPERATURE, chosen model doesn't support temperature
             max_tokens=SUBGRAPH_MAX_TOKENS,
         )
         reply = response.choices[0].message.content or ""
