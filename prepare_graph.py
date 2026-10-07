@@ -44,25 +44,28 @@ GRAPH_FILE = "graph.json"
 PROGRESS_EVERY = 1_000_000
 
 
-def download_graph_json():
-    """Fetch graph.json with kagglehub and return its local path.
+# The function to download the graph is commented out because
+# graph.json is now already present in the project folder.
 
-    path=GRAPH_FILE downloads only that file, not the whole dataset.
-    kagglehub keeps it in its own cache (~/.cache/kagglehub), so running
-    this script again doesn't download it again.
-    """
-    print(f"Downloading {GRAPH_FILE} from Kaggle ({DATASET})...")
-    try:
-        return kagglehub.dataset_download(DATASET, path=GRAPH_FILE)
-    except Exception as e:
-        # Turn whatever went wrong (no internet, auth, renamed file) into a
-        # short explanation instead of a long traceback.
-        sys.exit(
-            f"Could not download {GRAPH_FILE}: {type(e).__name__}: {e}\n"
-            "If this is a login problem, run\n"
-            "    export KAGGLE_API_TOKEN=YOUR_KAGGLE_API_TOKEN\n"
-            "with your real token, then run this script again."
-        )
+# def download_graph_json():
+#     """Fetch graph.json with kagglehub and return its local path.
+
+#     path=GRAPH_FILE downloads only that file, not the whole dataset.
+#     kagglehub keeps it in its own cache (~/.cache/kagglehub), so running
+#     this script again doesn't download it again.
+#     """
+#     print(f"Downloading {GRAPH_FILE} from Kaggle ({DATASET})...")
+#     try:
+#         return kagglehub.dataset_download(DATASET, path=GRAPH_FILE)
+#     except Exception as e:
+#         # Turn whatever went wrong (no internet, auth, renamed file) into a
+#         # short explanation instead of a long traceback.
+#         sys.exit(
+#             f"Could not download {GRAPH_FILE}: {type(e).__name__}: {e}\n"
+#             "If this is a login problem, run\n"
+#             "    export KAGGLE_API_TOKEN=YOUR_KAGGLE_API_TOKEN\n"
+#             "with your real token, then run this script again."
+#         )
 
 
 def read_titles(path):
@@ -136,7 +139,7 @@ def build_adjacency(n, sources, targets):
 
 def main():
     started = time.time()
-    path = download_graph_json()
+    path = "graph.json"
     print(f"Using {path}")
 
     print("Reading articles (nodes)...")
