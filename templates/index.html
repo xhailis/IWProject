@@ -13,7 +13,7 @@
   -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Domine:wght@700&family=Kalam:wght@400;700&family=Patrick+Hand&family=Poppins:wght@500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Domine:wght@700&family=Kalam:wght@400;700&family=Patrick+Hand&family=Permanent+Marker&family=Poppins:wght@500;600&display=swap">
 
   <!--
     url_for('static', filename=...) is Flask's way of building the URL to a
@@ -31,15 +31,28 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='pinball.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='eraser.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='subgraph.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='drawers.css') }}">
 </head>
 <body>
+{#
+  The toy drawings for the drawers (Jinja macros). Imported here, at the
+  top, so the drawer loop below can call them.
+#}
+{% import "toys.html" as toys %}
+
+  <!--
+    The page's main heading. The drawers took the visible sign's place, so
+    it is kept for screen readers and the page outline only (see
+    .visually-hidden in style.css).
+  -->
+  <h1 class="visually-hidden">Learn History with Noa!</h1>
 
   <!--
     The whole app is a wooden play desk seen from above, sitting on a rug
     (the body's background). Inside the desk's rim, a CSS grid places four
     pieces as if they were dropped into slots:
 
-        tray   | sign
+        tray   | topic drawers
         tray   | magnetic board (the chat)
         tray   | doodle pad (the input)
   -->
@@ -87,13 +100,29 @@
         <button type="button" class="ball" id="settings-ball" aria-label="Open settings" title="Settings">&#x2699;&#xFE0E;</button>
       </nav>
 
-      <!-- Header: a darker wooden sign with the text burned in. -->
-      <header class="sign">
-        <h1>You are here to explore, discover, and be curious</h1>
-        <p>Chat with a curious AI named Noa.</p>
-        <p>Noa will ask you questions,, but you have full freedom to pivot the conversation anywhere you want.</p>
-        <p>Let your curiosity guide you, and rediscover the joys of learning for its own sake, not for an exam. </p>
-      </header>
+      <!--
+        The topic drawers: a shelf of toy drawers, one per period of
+        history. Written straight from DEFAULT_TOPICS in settings.py by this
+        loop, so they exist before any JavaScript runs; each drawer's sizes
+        arrive as CSS variables (see drawers.css), and its toys come from
+        the macro in templates/toys.html named by its "toys" field.
+        Clicking one is handled by drawers.js (openTopicDrawer).
+      -->
+      <section class="drawers" id="topic-drawers" aria-label="History topics">
+        {% for topic in topics %}
+        <button type="button" class="drawer" data-label="{{ topic.label }}"
+                style="--grow: {{ topic.width }}; --front: {{ topic.height }}px; --tilt: {{ topic.tilt }}deg">
+          <span class="drawer-body">
+            <span class="toys" aria-hidden="true">{{ toys[topic.toys]() }}</span>
+            <span class="front">
+              <span class="panel"></span>
+              <span class="handle"></span>
+              <span class="tape"><span>{{ topic.label }}</span></span>
+            </span>
+          </span>
+        </button>
+        {% endfor %}
+      </section>
 
       <!--
         The chat: a red magnetic drawing board. The grips and shape stamps
@@ -233,6 +262,45 @@
   </dialog>
 
   <!--
+    The thought bubble a topic drawer opens (drawers.js). Like the map, a
+    <dialog>: showModal() gives the dimmed backdrop and Esc to close. It
+    has no close button: clicking outside the bubble (or Esc) closes it.
+    The bubble shows one state at a time, chosen by data-state:
+    thinking / topic / error.
+  -->
+  <dialog id="topic-cloud" aria-labelledby="cloud-topic" aria-describedby="cloud-status">
+    <div class="cloud" data-state="thinking">
+      <!--
+        The bubble's outline: one path of 13 scalloped bumps, defined once
+        and drawn twice with <use> -- a black copy nudged down-left behind
+        a white copy with a black outline (see drawers.css).
+      -->
+      <svg class="cloud-shape" viewBox="0 0 640 400" aria-hidden="true">
+        <defs><path id="cloud-outline" d="M317.5,54.0 A82.2,82.2 0 0 1 444.5,71.5 A73.7,73.7 0 0 1 547.5,127.5 A35.5,35.5 0 0 1 579.9,181.4 A47.5,47.5 0 0 1 564.8,252.0 A62.4,62.4 0 0 1 490.3,311.0 A60.0,60.0 0 0 1 398.6,339.3 A88.2,88.2 0 0 1 256.7,341.7 A69.5,69.5 0 0 1 141.2,306.7 A53.4,53.4 0 0 1 70.0,243.7 A31.2,31.2 0 0 1 58.2,194.2 A46.9,46.9 0 0 1 98.7,121.8 A53.7,53.7 0 0 1 179.7,76.7 A81.6,81.6 0 0 1 317.5,54.0 Z"/></defs>
+        <use href="#cloud-outline" class="cloud-back" transform="translate(-7 7)"/>
+        <use href="#cloud-outline" class="cloud-front"/>
+      </svg>
+
+      <div class="cloud-body">
+        <div class="cloud-dots" data-show="thinking" role="status" id="cloud-status" aria-label="Thinking of a topic"><span></span><span></span><span></span></div>
+
+        <div class="cloud-answer" data-show="topic">
+          <p class="cloud-topic" id="cloud-topic" aria-live="polite"></p>
+          <button type="button" class="cloud-chat" id="cloud-chat">Chat about this with Noa, and see where it leads you</button>
+        </div>
+
+        <div class="cloud-error" data-show="error" role="alert">
+          <p id="cloud-error-text"></p>
+          <button type="button" class="cloud-retry" id="cloud-retry">Try again</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- The trail of little bubbles back to the drawer; drawers.js fills it. -->
+    <div id="cloud-trail" aria-hidden="true"></div>
+  </dialog>
+
+  <!--
     The default research sites from settings.py, handed over by Flask.
     type="application/json" makes it inert data the browser never runs;
     `tojson` converts the Python list and escapes < and > so a site name
@@ -245,13 +313,15 @@
     time each script runs. Classic scripts share one global scope and run
     in this order, which matters:
       - callModel.js defines `callModel()`, the one way the page asks the
-        AI for anything; chat.js and subgraph.js both use it, so it
-        comes first.
+        AI for anything; chat.js, drawers.js and subgraph.js all use it,
+        so it comes first.
       - settings.js creates `appSettings` and `openSettings()`, which
         research.js and pinball.js use, so it comes before them.
       - chat.js and eraser.js only talk through the "endConvo" event, so
         their order doesn't matter. The same goes for chat.js and
         subgraph.js ("conversation-saved").
+      - drawers.js only needs callModel.js before it. It talks to the chat
+        through the doodle pad itself (#input), not through chat.js.
       - D3 (the graph-drawing library) must come before subgraph.js, which
         uses its global `d3`. It is loaded from the jsDelivr CDN at an
         exact version (7.9.0), so an update to D3 can never change the map
@@ -265,6 +335,7 @@
   <script src="{{ url_for('static', filename='research.js') }}"></script>
   <script src="{{ url_for('static', filename='pinball.js') }}"></script>
   <script src="{{ url_for('static', filename='eraser.js') }}"></script>
+  <script src="{{ url_for('static', filename='drawers.js') }}"></script>
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
   <script src="{{ url_for('static', filename='subgraph.js') }}"></script>
 </body>

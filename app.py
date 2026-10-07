@@ -11,6 +11,11 @@ The whole server is one file on purpose. It only has these jobs:
       about, and turn those into a map (POST /api/subgraph). The graph
       work itself lives in wiki_graph.py; this file only does the HTTP and
       AI parts of it.
+  5. When a topic drawer is clicked, ask a small, cheap model for one
+      random topic in that period of history (POST /api/drawer).
+
+All three AI calls go through one helper, call_model(), so the details of
+talking to the Sandbox (and of reporting its failures) live in one place.
 
 """
 
@@ -24,7 +29,7 @@ from portkey_ai import Portkey
 # Frontend defaults (the research websites, and any future user-facing
 # settings) live in their own module so this file stays about talking to
 # the AI. See settings.py for how the values travel to the browser.
-from settings import DEFAULT_RESEARCH_SITES
+from settings import DEFAULT_RESEARCH_SITES, DEFAULT_TOPICS
 
 # The Wikipedia link graph: loading it and measuring distances in it.
 import wiki_graph
@@ -87,6 +92,23 @@ SUBGRAPH_JSON_CONTRACT = (
     'Use canonical article titles, e.g. "Rayleigh scattering".'
 )
 
+# --- The topic drawers (POST /api/drawer) -----------------------------------
+# A tiny job (name one topic in under three words), so a different, much
+# cheaper model than the chat's, and a reply capped at a handful of tokens.
+DRAWER_MODEL_NAME = "gpt-4o-mini"
+DRAWER_TEMPERATURE = 1.0       # high on purpose: a different pick on each click
+DRAWER_MAX_TOKENS = 10         # "less than three words" fits with room to spare
+
+# The longest text the browser may send as "the word", e.g.
+# "Middle Ages History" is 19 characters.
+DRAWER_MAX_WORD_CHARS = 30
+
+DRAWER_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "drawer.txt")
+
+# What tidy_topic() strips off the ends of the model's answer.
+TOPIC_WRAPPERS = "\"'`*\u201c\u201d\u2018\u2019 "    # quotes, backticks, bold stars, spaces
+TOPIC_END_PUNCTUATION = ".!"
+
 
 app = Flask(__name__)
 
@@ -114,6 +136,68 @@ def get_client():
         )
 
     return Portkey(api_key=api_key)
+
+
+class ModelCallError(Exception):
+    """An AI call failed. The message is written for the person using the app.
+
+    Its own exception type (rather than returning an error value) so each
+    route can write the happy path as a straight line and handle failure in
+    one `except` -- the same shape as callModel()/ModelCallError in
+    static/callModel.js on the browser side.
+    """
+
+
+def call_model(model, messages, max_tokens, temperature=None, purpose="chat"):
+    """Send `messages` to `model` through the Sandbox and return the reply text.
+
+    temperature=None leaves the setting out of the request altogether.
+    That matters: some models (like claude-sonnet-5-5) reject a request
+    that includes one, so "no temperature" has to mean "don't send it",
+    not "send the default".
+
+    `purpose` only labels the log line, so the terminal says which feature
+    failed (chat, subgraph or drawer).
+
+    Raises RuntimeError if the server isn't set up (no API key) and
+    ModelCallError if the call itself fails or comes back empty.
+    """
+    client = get_client()
+
+    # Build the arguments as a dict so optional ones can simply be left out.
+    request_args = {"model": model, "messages": messages, "max_tokens": max_tokens}
+    if temperature is not None:
+        request_args["temperature"] = temperature
+
+    try:
+        # Portkey mirrors the OpenAI SDK's method signature, so this is the
+        # same call the AzureOpenAI version made.
+        response = client.chat.completions.create(**request_args)
+        reply = response.choices[0].message.content
+    except Exception as e:
+        # A broad except is normally a smell, but here it is the point: any
+        # failure from the network or the gateway (timeout, bad key, rate
+        # limit, unknown model name) should become one clear sentence in the
+        # UI rather than a 500 page. The real error goes to the terminal,
+        # with the model name, since a renamed model is a common cause.
+        #
+        # Portkey's own exceptions carry a `.message` attribute holding the
+        # gateway's explanation, which is usually more specific than str(e).
+        # getattr with a fallback handles both Portkey errors and ordinary
+        # Python exceptions (a ConnectionError has no .message).
+        detail = getattr(e, "message", None) or str(e)
+        print(f"[AI Sandbox error, {purpose}] model={model} {type(e).__name__}: {detail}")
+        # `from e` keeps the original error attached, for debugging.
+        raise ModelCallError(
+            "The AI Sandbox request failed. Check the terminal running this "
+            "server for details."
+        ) from e
+
+    if not reply:
+        print(f"[AI Sandbox error, {purpose}] model={model} returned an empty reply")
+        raise ModelCallError("The AI returned an empty response.")
+
+    return reply
 
 
 def load_student_prompt():
@@ -277,6 +361,41 @@ def parse_topics(reply):
 
 
 # ---------------------------------------------------------------------------
+# The topic drawers: one word in, one topic out
+# ---------------------------------------------------------------------------
+
+def load_drawer_prompt():
+    """Read prompts/drawer.txt fresh on every request (edit it, click again)."""
+    try:
+        with open(DRAWER_PROMPT_PATH, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        raise RuntimeError(
+            "Could not find prompts/drawer.txt. The AI needs that file to "
+            "know what the drawers ask for."
+        )
+
+
+def tidy_topic(reply):
+    """Clean up the short answer the model gives for a drawer.
+
+    Small models often wrap a one-line answer: "Roman Aqueducts." in quotes,
+    **bold**, or with a full stop. This removes those wrappers and any
+    line breaks, and leaves everything else as it is -- a reply longer than
+    the prompt asked for is still shown, by decision.
+
+    The loop repeats until nothing changes, because the wrappers can be
+    nested ('"Roman Aqueducts."' has a period inside the quotes).
+    """
+    topic = " ".join(reply.split())          # line breaks and runs of spaces -> one space
+    previous = None
+    while topic != previous:
+        previous = topic
+        topic = topic.strip(TOPIC_WRAPPERS).rstrip(TOPIC_END_PUNCTUATION)
+    return topic
+
+
+# ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
 
@@ -296,6 +415,9 @@ def index():
     return render_template(
         "index.html",
         default_research_sites=DEFAULT_RESEARCH_SITES,
+        # The drawers are drawn by Jinja straight from this list (a {% for %}
+        # loop in index.html), so they are on the page before any JS runs.
+        topics=DEFAULT_TOPICS,
     )
 
 
@@ -332,47 +454,29 @@ def chat():
     # why the browser can be the only place history is stored.
     try:
         student_prompt = load_student_prompt()
-        client = get_client()
     except RuntimeError as e:
-        # Configuration problems (missing key, missing prompt file). 500 is
-        # right: the request was fine, the server isn't set up.
+        # Configuration problems (missing prompt file). 500 is right: the
+        # request was fine, the server isn't set up.
         return jsonify({"error": str(e)}), 500
 
     full_messages = [{"role": "system", "content": student_prompt}] + messages
 
     # --- 3. Call the Sandbox ------------------------------------------------
     try:
-        # Portkey deliberately mirrors the OpenAI SDK's method signature, so
-        # this call is byte-for-byte what the AzureOpenAI version was. Only
-        # the client construction above had to change.
-        response = client.chat.completions.create(
-            model=MODEL_NAME,
-            messages=full_messages,
+        reply = call_model(
+            MODEL_NAME,
+            full_messages,
+            MAX_TOKENS,
             # temperature=TEMPERATURE, chosen model doesn't support temperature
-            max_tokens=MAX_TOKENS,
+            purpose="chat",
         )
-        reply = response.choices[0].message.content
-    except Exception as e:
-        # A broad except is normally a smell, but here it is the point: any
-        # failure from the network or the gateway (timeout, bad key, rate
-        # limit, model name typo) should become one clear sentence in the UI
-        # rather than a 500 page. We log the real error to the terminal.
-        #
-        # Portkey's own exceptions carry a `.message` attribute holding the
-        # gateway's explanation, which is usually more specific than str(e).
-        # getattr with a fallback means this one line handles both Portkey
-        # errors and ordinary Python exceptions -- note that the Portkey
-        # sample code's bare `e.message` would itself crash on, say, a
-        # ConnectionError, which is exactly the case we must not crash on.
-        detail = getattr(e, "message", None) or str(e)
-        print(f"[AI Sandbox error] {type(e).__name__}: {detail}")
-        return jsonify({
-            "error": "The AI Sandbox request failed. Check the terminal "
-                     "running this server for details."
-        }), 502
-
-    if not reply:
-        return jsonify({"error": "The AI returned an empty response."}), 502
+    except RuntimeError as e:
+        # No API key: the server isn't set up (500).
+        return jsonify({"error": str(e)}), 500
+    except ModelCallError as e:
+        # The gateway or the model failed (502 "Bad Gateway": the problem is
+        # upstream of this server). The details are already in the terminal.
+        return jsonify({"error": str(e)}), 502
 
     return jsonify({"reply": reply})
 
@@ -408,31 +512,25 @@ def subgraph():
 
     try:
         system_prompt = load_subgraph_prompt()
-        client = get_client()
     except RuntimeError as e:
         return jsonify({"error": str(e)}), 500
 
     # --- 3. Ask the AI for the topics ---------------------------------------
     try:
-        response = client.chat.completions.create(
-            model=SUBGRAPH_MODEL_NAME,
-            messages=[
+        reply = call_model(
+            SUBGRAPH_MODEL_NAME,
+            [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": transcript_of(messages)},
             ],
+            SUBGRAPH_MAX_TOKENS,
             # temperature=SUBGRAPH_TEMPERATURE, chosen model doesn't support temperature
-            max_tokens=SUBGRAPH_MAX_TOKENS,
+            purpose="subgraph",
         )
-        reply = response.choices[0].message.content or ""
-    except Exception as e:
-        # Same reasoning as in chat(): any gateway/network failure becomes
-        # one readable sentence, with the details in the terminal.
-        detail = getattr(e, "message", None) or str(e)
-        print(f"[AI Sandbox error, subgraph] {type(e).__name__}: {detail}")
-        return jsonify({
-            "error": "The AI Sandbox request failed. Check the terminal "
-                     "running this server for details."
-        }), 502
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 500
+    except ModelCallError as e:
+        return jsonify({"error": str(e)}), 502
 
     # --- 4. Read the topics out of the reply ---------------------------------
     try:
@@ -448,6 +546,56 @@ def subgraph():
 
     # --- 5. Find them in the graph and measure the distances ---------------
     return jsonify(wiki_graph.build_subgraph(graph, topics))
+
+
+@app.route("/api/drawer", methods=["POST"])
+def drawer():
+    """Pick a random topic for a topic drawer.
+
+        request  : {"word": "Ancient History"}
+        response : {"topic": "Roman Aqueducts"}   or {"error": str}
+
+    drawers.js decides the word (the drawer's label + " History"); this
+    route accepts any short text, so a new drawer needs no change here.
+    """
+    # --- 1. Validate the word ---------------------------------------------------
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Request body must be JSON."}), 400
+
+    word = payload.get("word")
+    if not isinstance(word, str) or not word.strip():
+        return jsonify({"error": "Expected a 'word' to find a topic for."}), 400
+    word = " ".join(word.split())            # one line, single spaces
+    if len(word) > DRAWER_MAX_WORD_CHARS:
+        return jsonify({"error": "That word is too long."}), 400
+
+    # --- 2. Ask the small model -------------------------------------------------
+    try:
+        system_prompt = load_drawer_prompt()
+        reply = call_model(
+            DRAWER_MODEL_NAME,
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": word},
+            ],
+            DRAWER_MAX_TOKENS,
+            temperature=DRAWER_TEMPERATURE,
+            purpose="drawer",
+        )
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 500
+    except ModelCallError as e:
+        return jsonify({"error": str(e)}), 502
+
+    # --- 3. Tidy the answer -----------------------------------------------------
+    topic = tidy_topic(reply)
+    if not topic:
+        # The model answered with nothing but quotes or punctuation.
+        print(f"[Drawer] Nothing left of the reply after tidying: {reply!r}")
+        return jsonify({"error": "Noa couldn't think of a topic. Try again."}), 502
+
+    return jsonify({"topic": topic})
 
 
 if __name__ == "__main__":

@@ -1,12 +1,13 @@
 /*
-  style.css -- the desk, the sign, the magnetic board (chat) and the doodle
-  pad (input), plus the "toy parts" every other stylesheet reuses.
+  style.css -- the desk, the magnetic board (chat) and the doodle pad
+  (input), plus the "toy parts" every other stylesheet reuses. The shelf
+  of topic drawers across the top has its own file, drawers.css.
 
   Sections:
     1. Colour + font variables
     2. Shared toy parts (used by several features)
     3. Page layout: rug, desk, grid
-    4. The sign (header)
+    4. (was the sign; the drawers in its place are in drawers.css)
     5. The magnetic board and its messages
     6. The doodle pad (input) and stylus (Send)
     7. Shared dialog basics
@@ -29,7 +30,7 @@
   /* wood */
   --wood-light:  #efd3a2;
   --wood:        #e4c089;
-  --wood-shade:  #cf9f62;     /* inside of the tray, and the sign */
+  --wood-shade:  #cf9f62;     /* inside of the tray */
   --wood-shade-2:#d9ae72;
   --wood-edge:   #b98449;     /* the visible side of a block */
   --wood-deep:   #7a4f25;     /* the dark gap around a piece in its slot */
@@ -68,6 +69,7 @@
   --font-hand-display: "Kalam", "Patrick Hand", "Chalkboard SE", "Comic Sans MS", cursive;
   --font-ui:      "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-block:   "Domine", "Century Schoolbook", Georgia, serif;
+  --font-marker:  "Permanent Marker", "Marker Felt", "Comic Sans MS", cursive;   /* the drawers' tape labels */
 
   --tray-width: 138px;
 
@@ -186,6 +188,21 @@ button { font: inherit; }
 }
 .knob-close:active { transform: translateY(3px); box-shadow: 0 1px 0 #9a6a33; }
 
+/*
+  Present for screen readers (and the page's outline), invisible on
+  screen. Used for the page's <h1>: the drawers took the sign's place, but
+  the page should still have a main heading. display: none would hide it
+  from screen readers too, so instead it's shrunk to a clipped 1px box.
+*/
+.visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* ========================================================================
    3. Page layout
    ======================================================================== */
@@ -218,7 +235,7 @@ body {
   piece. grid-template-areas draws the layout as a little map: "tray"
   appears in all three rows, so the tray runs the full height on the left.
 
-  The 1fr row (the board) takes all the height the sign and pad don't use,
+  The 1fr row (the board) takes all the height the drawers and pad don't use,
   which is what keeps the input pinned to the bottom. minmax(0, ...) lets
   the board shrink below its content's natural size, so long conversations
   scroll inside the board instead of stretching the page.
@@ -236,7 +253,7 @@ body {
   grid-template-columns: var(--tray-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    "tray header"
+    "tray drawers"
     "tray board"
     "tray pad";
   column-gap: 34px;
@@ -244,36 +261,9 @@ body {
 }
 
 /* ========================================================================
-   4. The sign (header)
+   4. (The sign used to be here. The shelf of topic drawers that replaced
+      it, in the same grid slot, is styled in drawers.css.)
    ======================================================================== */
-
-.sign {
-  grid-area: header;
-  border-radius: 10px;
-  padding: 12px 28px;
-  text-align: center;
-  color: var(--ink);
-  text-shadow: 0 1px 0 rgba(255,255,255,.35);   /* reads as burned into the wood */
-  background: var(--grain-h), linear-gradient(180deg, var(--wood-shade-2), var(--wood-shade));
-  box-shadow:
-    inset 0 2px 0 rgba(255,255,255,.35),
-    inset 0 -3px 0 rgba(90,55,20,.30),
-    0 0 0 3px var(--wood-deep),
-    0 0 0 5px rgba(255,255,255,.28),
-    0 3px 6px 3px rgba(60,35,10,.25);
-}
-.sign h1 {
-  margin: 0 0 2px;
-  font-family: var(--font-hand-display); font-weight: 700;
-  font-size: 28px; line-height: 1.15;
-  text-wrap: balance;
-}
-.sign p {
-  margin: 0;
-  font-family: var(--font-hand);
-  font-size: 17px; line-height: 1.3;
-  color: var(--ink-soft);
-}
 
 /* ========================================================================
    5. The magnetic board and its messages
@@ -462,7 +452,7 @@ dialog {
    8. Narrow screens
    ======================================================================== */
 /*
-  Under 760px wide, the desk becomes one column: sign, tray (as a
+  Under 760px wide, the desk becomes one column: drawers, tray (as a
   sideways-scrolling row of blocks), board, pad. The page scrolls instead of
   fitting the window, and the pinball becomes a plain settings button
   (pinball.css).
@@ -476,11 +466,10 @@ dialog {
     padding: 12px;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto 60vh auto;
-    grid-template-areas: "header" "tray" "board" "pad";
+    grid-template-areas: "drawers" "tray" "board" "pad";
     column-gap: 0;
   }
   .grip { display: none; }
-  .sign h1 { font-size: 23px; }
   .message { max-width: 90%; font-size: 19px; }
   .stylus .barrel { padding: 0 14px; font-size: 18px; }
 }

@@ -1,0 +1,276 @@
+{#
+  toys.html -- the toys sticking out of the topic drawers, as Jinja macros.
+
+  index.html imports this file ({% import "toys.html" as toys %}) and, for
+  each drawer, calls the macro named by that drawer's "toys" field in
+  settings.py -- e.g. toys["ancient"]().
+
+  Two kinds of macro:
+    * one per TOY (scroll, castle, rocket...): just the drawing, an inline
+      SVG in the desk's colours. Each takes where to stand it in the
+      drawer (left, as a % of the drawer's width), how much to tilt it
+      (rot, degrees), how tall to draw it (height, px; the width follows
+      the drawing's own proportions) and, optionally, how far to raise it
+      (lift, px).
+    * one per DRAWER (any, ancient, ...): which toys that drawer holds, and
+      where. These are the only lines to touch to rearrange a drawer.
+
+  The toys stand behind the drawer's front panel (see drawers.css), so the
+  bottom ~16px of each is hidden and only the top pokes out. To keep a
+  toy's top inside the shelf: height + lift <= 130 - the drawer's height.
+#}
+
+{# ---------------------------------------------------------------------------
+   Shared: stand one drawing in a drawer.
+   caller() is the drawing passed in by the {% call %} block of each toy
+   macro below; view_w/view_h are that drawing's own coordinate size.
+   --------------------------------------------------------------------------- #}
+{% macro place(view_w, view_h, left, rot, height, lift) -%}
+<svg class="toy" viewBox="0 0 {{ view_w }} {{ view_h }}" width="{{ (view_w * height / view_h) | round(1) }}" height="{{ height }}" style="left: {{ left }}%; bottom: {{ lift }}px; --r: {{ rot }}deg" aria-hidden="true">
+{{ caller() }}
+</svg>
+{%- endmacro %}
+
+{# ---------------------------------------------------------------------------
+   The toys
+   --------------------------------------------------------------------------- #}
+
+{# A rolled scroll with a few lines of writing. #}
+{% macro scroll(left, rot, height, lift=0) -%}
+{% call place(22, 50, left, rot, height, lift) %}
+  <rect x="3" y="5" width="16" height="41" fill="#f6e7c3" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M6 14h10M6 19h10M6 24h7M6 29h10M6 34h8" stroke="#8a6a3c" stroke-opacity=".6" stroke-width="1.2"/>
+  <rect x="1" y="1" width="20" height="7" rx="3.5" fill="#d9b06a" stroke="#3d2410" stroke-opacity=".35"/>
+  <rect x="1" y="43" width="20" height="7" rx="3.5" fill="#d9b06a"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A Greek amphora: a terracotta jar with handles and a painted band. #}
+{% macro amphora(left, rot, height, lift=0) -%}
+{% call place(30, 52, left, rot, height, lift) %}
+  <path d="M10 9C5 9 3.5 14 6 19M20 9c5 0 6.5 5 4 10" fill="none" stroke="#a8522a" stroke-width="2.4"/>
+  <path d="M11 2h8v2l-1 1v6c6 3 10 9 10 17 0 9-5 16-9 19v3H11v-3C7 44 2 37 2 28c0-8 4-14 10-17V5l-1-1z" fill="#c8693a" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M3.5 25h23M4 32h22" stroke="#3d2410" stroke-opacity=".75" stroke-width="2"/>
+  <path d="M6 30l3-3 3 3 3-3 3 3 3-3 3 3" fill="none" stroke="#3d2410" stroke-opacity=".75" stroke-width="1.2"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A classical temple front: pediment, four columns, steps. #}
+{% macro temple(left, rot, height, lift=0) -%}
+{% call place(46, 40, left, rot, height, lift) %}
+  <path d="M23 2L44 12H2z" fill="#efe6d2" stroke="#3d2410" stroke-opacity=".35"/>
+  <rect x="3" y="12" width="40" height="4" fill="#e2d6bb" stroke="#3d2410" stroke-opacity=".35"/>
+  <g fill="#f6efe0" stroke="#3d2410" stroke-opacity=".35">
+  <rect x="6" y="16" width="5" height="17"/>
+  <rect x="15" y="16" width="5" height="17"/>
+  <rect x="26" y="16" width="5" height="17"/>
+  <rect x="35" y="16" width="5" height="17"/>
+  </g>
+  <rect x="2" y="33" width="42" height="3" fill="#e2d6bb" stroke="#3d2410" stroke-opacity=".35"/>
+  <rect x="0" y="36" width="46" height="4" fill="#d6c8a8" stroke="#3d2410" stroke-opacity=".35"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A moai, the Easter Island stone head. #}
+{% macro moai(left, rot, height, lift=0) -%}
+{% call place(26, 52, left, rot, height, lift) %}
+  <path d="M5 6c0-3 3-5 8-5s8 2 8 5v6l2 4-2 2v24l1 10H4l1-10V18l-2-2 2-4z" fill="#8f8a83" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M6 15h14" stroke="#5f5a54" stroke-width="2.5"/>
+  <path d="M13 16v12l-3 3h6" fill="none" stroke="#5f5a54" stroke-width="1.6"/>
+  <path d="M9 37h8" stroke="#5f5a54" stroke-width="2"/>
+{% endcall %}
+{%- endmacro %}
+
+{# Two crossed swords. #}
+{% macro swords(left, rot, height, lift=0) -%}
+{% call place(44, 52, left, rot, height, lift) %}
+  <g transform="translate(2 0)">
+  <g transform="rotate(-28 20 21)">
+  <path d="M20 2l4 6v27h-8V8z" fill="#dfe6ec" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M20 5v28" stroke="#fff" stroke-opacity=".8"/>
+  <rect x="13" y="35" width="14" height="4" rx="2" fill="#e9a91f"/>
+  <rect x="18" y="39" width="4" height="10" fill="#7a4f25"/>
+  <circle cx="20" cy="50" r="2.2" fill="#e9a91f"/>
+  </g>
+  <g transform="rotate(28 20 21)">
+  <path d="M20 2l4 6v27h-8V8z" fill="#dfe6ec" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M20 5v28" stroke="#fff" stroke-opacity=".8"/>
+  <rect x="13" y="35" width="14" height="4" rx="2" fill="#e9a91f"/>
+  <rect x="18" y="39" width="4" height="10" fill="#7a4f25"/>
+  <circle cx="20" cy="50" r="2.2" fill="#e9a91f"/>
+  </g>
+  </g>
+{% endcall %}
+{%- endmacro %}
+
+{# A castle: two towers, a wall with a gate, and a flag. #}
+{% macro castle(left, rot, height, lift=0) -%}
+{% call place(44, 50, left, rot, height, lift) %}
+  <path d="M8 16V4" stroke="#5e3c1c" stroke-width="1.6"/>
+  <path d="M8.8 4h8l-2.5 2.5 2.5 2.5h-8z" fill="#d8443a"/>
+  <path d="M2 50V16h4v4h4v-4h4v34z" fill="#a8bccf" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M30 50V16h4v4h4v-4h4v34z" fill="#a8bccf" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M14 50V26h3v4h3v-4h4v4h3v-4h3v24z" fill="#b9cad9" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M18 50v-9a4 4 0 0 1 8 0v9z" fill="#6b5240"/>
+  <path d="M6 28h4M34 28h4" stroke="#3d2410" stroke-opacity=".5" stroke-width="2"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A knight's shield with a cross. #}
+{% macro shield(left, rot, height, lift=0) -%}
+{% call place(34, 42, left, rot, height, lift) %}
+  <path d="M2 3h30v14c0 12-7 19-15 23C9 36 2 29 2 17z" fill="#2f6db3" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M17 4v35M3 15h28" stroke="#e9a91f" stroke-width="4"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A jewelled crown. #}
+{% macro crown(left, rot, height, lift=0) -%}
+{% call place(40, 30, left, rot, height, lift) %}
+  <path d="M3 26L1 6l10 8 9-12 9 12 10-8-2 20z" fill="#e9a91f" stroke="#3d2410" stroke-opacity=".35"/>
+  <rect x="3" y="24" width="34" height="5" rx="1.5" fill="#d49b0b" stroke="#3d2410" stroke-opacity=".35"/>
+  <circle cx="20" cy="17" r="3" fill="#d8443a"/>
+  <circle cx="10" cy="19" r="2" fill="#2f6db3"/>
+  <circle cx="30" cy="19" r="2" fill="#3a9a57"/>
+  <circle cx="1.5" cy="6" r="1.8" fill="#e9a91f"/>
+  <circle cx="20" cy="2.2" r="1.8" fill="#e9a91f"/>
+  <circle cx="38.5" cy="6" r="1.8" fill="#e9a91f"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A landscape painting in a gold frame. #}
+{% macro painting(left, rot, height, lift=0) -%}
+{% call place(44, 38, left, rot, height, lift) %}
+  <rect x="1" y="1" width="42" height="36" rx="2" fill="#d4a23a" stroke="#3d2410" stroke-opacity=".35"/>
+  <rect x="6" y="6" width="32" height="26" fill="#bfe0f2"/>
+  <path d="M6 32l9-12 7 8 5-6 11 10z" fill="#3a9a57"/>
+  <circle cx="31" cy="13" r="4" fill="#f2c64a"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A paintbrush with paint on its tip (the colour can be changed). #}
+{% macro brush(left, rot, height, lift=0, color="#d8443a") -%}
+{% call place(14, 62, left, rot, height, lift) %}
+  <path d="M7 1c4 5 5 10 4 16H3C2 11 3 6 7 1z" fill="{{ color }}"/>
+  <rect x="3" y="17" width="8" height="9" fill="#c0c5ca"/>
+  <rect x="4" y="26" width="6" height="36" rx="2" fill="#2f6db3"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A light bulb: the 'eureka' moment. #}
+{% macro bulb(left, rot, height, lift=0) -%}
+{% call place(28, 46, left, rot, height, lift) %}
+  <path d="M3 6l3 2M25 6l-3 2M14 0v3" stroke="#e9a91f" stroke-width="1.6"/>
+  <path d="M14 4a11 11 0 0 1 6.5 19.9c-1.5 1.2-2.3 2.8-2.3 5.1H9.8c0-2.3-.8-3.9-2.3-5.1A11 11 0 0 1 14 4z" fill="#fff3a8" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M11.5 29l1.5-8-2.5-2.5M16.5 29l-1.5-8 2.5-2.5" fill="none" stroke="#e9a91f" stroke-width="1.4"/>
+  <rect x="9" y="29" width="10" height="9" rx="1.5" fill="#9aa1a8" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M9 32h10M9 35h10" stroke="#6b7177"/>
+  <rect x="11" y="38" width="6" height="8" rx="2" fill="#6b7177"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A brass telescope on a tripod (Galileo's era). #}
+{% macro telescope(left, rot, height, lift=0) -%}
+{% call place(44, 52, left, rot, height, lift) %}
+  <path d="M22 28L12 52M22 28l10 24M22 28v24" stroke="#7a4f25" stroke-width="2.4"/>
+  <g transform="rotate(-35 22 24)">
+  <rect x="4" y="18" width="32" height="9" rx="2" fill="#d4a23a" stroke="#3d2410" stroke-opacity=".35"/>
+  <rect x="33" y="16" width="9" height="13" rx="2" fill="#b88a2c" stroke="#3d2410" stroke-opacity=".35"/>
+  <rect x="0" y="20" width="6" height="5" rx="1" fill="#7a4f25"/>
+  </g>
+{% endcall %}
+{%- endmacro %}
+
+{# A toy airplane. #}
+{% macro plane(left, rot, height, lift=0) -%}
+{% call place(48, 40, left, rot, height, lift) %}
+  <g transform="rotate(-28 24 20)">
+  <path d="M20 18L14 4h5l11 14zM20 22L14 36h5l11-14z" fill="#d8443a" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M5 18L2 11h4l5 7z" fill="#d8443a" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M4 20c0-2 2-3 5-3h28c4 0 8 1.5 9 3-1 1.5-5 3-9 3H9c-3 0-5-1-5-3z" fill="#f7f3ea" stroke="#3d2410" stroke-opacity=".35"/>
+  <circle cx="38" cy="20" r="1.5" fill="#2f6db3"/>
+  <circle cx="33" cy="20" r="1.5" fill="#2f6db3"/>
+  <circle cx="28" cy="20" r="1.5" fill="#2f6db3"/>
+  </g>
+{% endcall %}
+{%- endmacro %}
+
+{# An open laptop. #}
+{% macro laptop(left, rot, height, lift=0) -%}
+{% call place(44, 36, left, rot, height, lift) %}
+  <rect x="6" y="2" width="32" height="24" rx="2" fill="#5b6168" stroke="#3d2410" stroke-opacity=".35"/>
+  <rect x="9" y="5" width="26" height="18" fill="#9fd3f0"/>
+  <path d="M12 9h12M12 13h18M12 17h9" stroke="#2f6db3" stroke-width="1.6"/>
+  <path d="M1 30l5-4h32l5 4z" fill="#c0c5ca" stroke="#3d2410" stroke-opacity=".35"/>
+  <rect x="1" y="30" width="42" height="4" rx="1" fill="#9aa1a8"/>
+{% endcall %}
+{%- endmacro %}
+
+{# An old radio with an aerial. #}
+{% macro radio(left, rot, height, lift=0) -%}
+{% call place(42, 42, left, rot, height, lift) %}
+  <path d="M30 12L38 2" stroke="#5b6168" stroke-width="1.8"/>
+  <circle cx="38" cy="2" r="1.6" fill="#5b6168"/>
+  <rect x="2" y="12" width="38" height="28" rx="5" fill="#d8443a" stroke="#3d2410" stroke-opacity=".35"/>
+  <circle cx="14" cy="26" r="8" fill="#f3e3bf" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M9 22h10M7.5 26h13M9 30h10" stroke="#8a6a3c"/>
+  <rect x="26" y="18" width="10" height="5" rx="1" fill="#f3e3bf"/>
+  <circle cx="31" cy="31" r="3.5" fill="#f2c64a" stroke="#3d2410" stroke-opacity=".35"/>
+{% endcall %}
+{%- endmacro %}
+
+{# A toy rocket with a round window and fins. #}
+{% macro rocket(left, rot, height, lift=0) -%}
+{% call place(30, 58, left, rot, height, lift) %}
+  <path d="M15 1c7 7 9 16 9 28v15H6V29C6 17 8 8 15 1z" fill="#f7f3ea" stroke="#3d2410" stroke-opacity=".35"/>
+  <path d="M15 1c4 4 6.5 9 7.6 14H7.4C8.5 10 11 5 15 1z" fill="#d8443a"/>
+  <circle cx="15" cy="25" r="4.5" fill="#2f6db3" stroke="#fff" stroke-width="2"/>
+  <path d="M6 34l-5 10v6l5-4zM24 34l5 10v6l-5-4z" fill="#d8443a"/>
+  <path d="M11 44h8l-1 6h-6z" fill="#9aa1a8"/>
+{% endcall %}
+{%- endmacro %}
+
+{# ---------------------------------------------------------------------------
+   The drawers: which toys each one holds, left to right.
+   Arguments: left %, tilt in degrees, height px (and lift px where given).
+   --------------------------------------------------------------------------- #}
+
+{# Any (front 60px, so toys up to 70px tall) #}
+{% macro any() -%}
+  {{ scroll(2, -8, 48) }}
+  {{ swords(16, 0, 56) }}
+  {{ painting(46, 7, 40) }}
+  {{ rocket(74, 5, 66) }}
+{%- endmacro %}
+
+{# Ancient (front 70px, so toys up to 60px tall) #}
+{% macro ancient() -%}
+  {{ scroll(2, -9, 50) }}
+  {{ amphora(18, 4, 54) }}
+  {{ temple(42, 0, 44) }}
+  {{ moai(76, -5, 56) }}
+{%- endmacro %}
+
+{# Middle Ages (front 52px, so toys up to 78px tall) #}
+{% macro middle_ages() -%}
+  {{ swords(2, -4, 62) }}
+  {{ castle(26, 0, 66) }}
+  {{ shield(56, 9, 50) }}
+  {{ crown(76, -10, 34, lift=18) }}
+{%- endmacro %}
+
+{# Pre-Modern (front 76px, so toys up to 54px tall) #}
+{% macro pre_modern() -%}
+  {{ painting(2, -7, 44) }}
+  {{ brush(31, -5, 52, color="#d8443a") }}
+  {{ bulb(47, 6, 50) }}
+  {{ telescope(68, 0, 54) }}
+{%- endmacro %}
+
+{# Modern (front 64px, so toys up to 66px tall) #}
+{% macro modern() -%}
+  {{ plane(0, 0, 40, lift=14) }}
+  {{ laptop(25, 0, 42) }}
+  {{ rocket(52, 6, 64) }}
+  {{ radio(72, -6, 44) }}
+{%- endmacro %}

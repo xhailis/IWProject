@@ -1,0 +1,329 @@
+/*
+  drawers.css -- the shelf of topic drawers along the top of the desk, and
+  the comic thought bubble a drawer opens. The behaviour is in drawers.js;
+  the drawers themselves are written by index.html from settings.py, and
+  their toys come from templates/toys.html.
+
+  Builds on style.css only: the colour and font variables (including
+  --font-marker for the tape labels, and Noa's green, --mag-noa, for the
+  chat button) and the wood grain.
+
+  Sections:
+    1. The shelf
+    2. One drawer: hole, toys, front, beadboard panel, handle
+    3. The tape label
+    4. Opening (hover, keyboard focus, and while its bubble is up)
+    5. The thought bubble: shape, trail, states, contents
+*/
+
+/* ======================================================================
+   1. The shelf
+   ====================================================================== */
+/*
+  It took over the old sign's slot in the desk grid: the same width, and
+  the sign's height at normal window sizes (125px). Darker wood inside,
+  like the inside of the research tray, with a lighter floor plank the
+  drawers stand on.
+*/
+.drawers {
+  --marker-size: 17px;
+  --tape: rgba(241, 229, 199, .94);
+  --marker-ink: #262220;
+  --cavity: #3a230f;
+
+  grid-area: drawers;
+  position: relative;
+  height: 125px;
+  display: flex; align-items: flex-end; gap: 12px;
+  padding: 6px 14px 7px;
+  border-radius: 10px;
+  background:
+    linear-gradient(0deg, #e4c089 0 7px, transparent 7px),            /* the floor plank */
+    var(--grain-v), linear-gradient(90deg, #c38f55, #d2a36a 45%, #c38f55);
+  box-shadow:
+    inset 0 7px 12px rgba(70,40,12,.45),
+    inset 0 -7px 0 -6px rgba(255,255,255,.35),
+    0 0 0 3px var(--wood-deep),
+    0 0 0 5px rgba(255,255,255,.28),
+    0 3px 6px 3px rgba(60,35,10,.25);
+}
+
+/* ======================================================================
+   2. One drawer
+   ====================================================================== */
+/*
+  A real <button>: keyboard focus, Enter/Space and screen readers come
+  free. index.html sets three variables on each one, from settings.py:
+    --grow  : its share of the width ("width")
+    --front : the height of its front panel ("height")
+    --tilt  : the slant of its tape label ("tilt")
+*/
+.drawer {
+  position: relative;
+  flex: var(--grow) 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0; border: none; background: none;
+  cursor: pointer;
+  font: inherit;
+}
+.drawer:focus-visible { outline: 3px solid var(--mag-you); outline-offset: 2px; border-radius: 8px; }
+
+/* The hole the drawer slides out of: only visible once it's pulled. */
+.drawer::before {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: 0;
+  height: var(--front);
+  border-radius: 6px;
+  background: var(--cavity);
+  box-shadow: inset 0 6px 8px rgba(0,0,0,.55);
+}
+
+/* Toys + front move together, so they're one "body". */
+.drawer-body {
+  position: absolute; inset: 0;
+  transform-origin: 50% 100%;
+  transition: transform .3s cubic-bezier(.3, 1.5, .5, 1), filter .3s;
+}
+
+/* Toys stand behind the front panel; only their tops poke out. */
+.toys {
+  position: absolute; left: 7%; right: 7%;
+  bottom: calc(var(--front) - 16px);
+  height: 70px;
+  pointer-events: none;
+}
+.toy {
+  position: absolute; bottom: 0;
+  transform: rotate(var(--r, 0deg));
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 2px 1px rgba(50,28,6,.3));
+}
+
+/* The front panel. */
+.front {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  height: var(--front);
+  border-radius: 6px;
+  background: var(--grain-h), linear-gradient(180deg, #f0d7a8, #ddb67c);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.6),
+    inset 0 -2px 0 rgba(122,79,37,.3),
+    0 3px 0 var(--wood-edge),
+    0 5px 6px rgba(50,28,6,.35);
+}
+
+/* Beadboard: a frame around a grooved panel, with a cut-out handle at
+   the top (like the first reference picture). */
+.panel {
+  position: absolute; inset: 15px 7px 7px;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 15px, rgba(122,79,37,.30) 15px 17px, rgba(255,255,255,.25) 17px 18px),
+    var(--grain-v), linear-gradient(180deg, #e9cb94, #dcb67c);
+  box-shadow: inset 0 2px 3px rgba(90,55,20,.35), 0 1px 0 rgba(255,255,255,.5);
+}
+.handle {
+  position: absolute; top: 4px; left: 50%;
+  width: min(44%, 64px); height: 9px;
+  transform: translateX(-50%);
+  border-radius: 3px 3px 10px 10px;
+  background: #2b190a;
+  box-shadow: inset 0 3px 3px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.45);
+}
+
+/* ======================================================================
+   3. The tape label
+   ====================================================================== */
+/*
+  Masking tape: pale and slightly see-through, with torn ends (the
+  zig-zag clip-path), stuck on at a slant. The words are written on it in
+  a marker font.
+*/
+.tape {
+  position: absolute; left: 50%; top: calc(50% + 4px);
+  transform: translate(-50%, -50%) rotate(var(--tilt));
+  filter: drop-shadow(0 1px 1px rgba(60,35,10,.35));   /* clip-path cuts box-shadows off, so the shadow goes here */
+  white-space: nowrap;
+}
+.tape span {
+  display: block;
+  padding: 2px 13px 1px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 5px, rgba(255,255,255,.18) 5px 6px),
+    var(--tape);
+  clip-path: polygon(3% 0, 97% 0, 100% 14%, 97% 28%, 100% 43%, 97% 57%, 100% 71%, 97% 86%, 99% 100%, 2% 100%, 0 86%, 3% 71%, 0 57%, 3% 43%, 0 28%, 3% 14%);
+  font-family: var(--font-marker);
+  font-size: var(--marker-size); line-height: 1.3;
+  color: var(--marker-ink);
+}
+
+/* ======================================================================
+   4. Opening
+   ====================================================================== */
+/*
+  "Pulled out": the drawer comes toward you, which from slightly above
+  means it gets a little bigger and a little lower -- uncovering the dark
+  gap it slid out of. The toys come along. The springy curve gives it a
+  tiny overshoot, like a real drawer stopping.
+
+  .is-open is added by drawers.js while the drawer's thought bubble is
+  showing, so it stays pulled out even when the mouse is elsewhere.
+*/
+.drawer:hover .drawer-body,
+.drawer:focus-visible .drawer-body,
+.drawer.is-open .drawer-body {
+  transform: translateY(7px) scale(1.05);
+  filter: drop-shadow(0 6px 5px rgba(40,22,6,.35));
+}
+.drawer:active .drawer-body {
+  transform: translateY(5px) scale(1.03);
+  transition-duration: .08s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-body { transition: none; }
+  .drawer:hover .drawer-body, .drawer:focus-visible .drawer-body, .drawer.is-open .drawer-body { transform: none; filter: brightness(1.06); }
+}
+
+/* ======================================================================
+   5. The thought bubble (what openTopicDrawer shows)
+   ====================================================================== */
+
+/*
+  A <dialog> with no box of its own: everything you see is the cloud
+  inside it. showModal() still gives it the dimmed backdrop, Esc to
+  close, and keeps keyboard focus inside.
+*/
+#topic-cloud {
+  --cloud: #ffffff;
+  --cloud-line: #1d1d1d;         /* the comic-book outline */
+
+  overflow: visible;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+}
+#topic-cloud::backdrop { background: rgba(40,25,10,.38); }
+
+/*
+  The cloud is a drawing (an SVG path of 13 scalloped bumps, defined once
+  in index.html) with the content laid over its middle. The path is used
+  twice: once in black, nudged down and to the left, then in white with a
+  black outline on top -- which gives the thick, slightly 3-D cartoon
+  outline of a comic thought bubble. A fixed aspect ratio keeps the bumps
+  round at any size.
+*/
+.cloud {
+  position: relative;
+  width: min(640px, calc(100vw - 80px));
+  aspect-ratio: 640 / 400;
+  filter: drop-shadow(0 14px 18px rgba(40,25,10,.3));
+  animation: cloud-in .35s cubic-bezier(.3, 1.4, .5, 1);
+}
+.cloud-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/*
+  Clicks: only the painted cloud and the buttons inside it should catch
+  them. Everything else in the cloud's rectangular box (the transparent
+  corners around the bumps) lets clicks fall through to the <dialog>
+  underneath, which drawers.js treats as "clicked outside": close.
+  pointer-events is inherited, so it's switched off on the whole cloud and
+  back on for the parts that should react.
+*/
+.cloud { pointer-events: none; }
+.cloud-back, .cloud-front { pointer-events: visiblePainted; }   /* only where the drawing is painted */
+.cloud-body button { pointer-events: auto; }
+/* The two <use> copies. The path itself sets no colours, so these reach it. */
+.cloud-back  { fill: var(--cloud-line); }
+.cloud-front { fill: var(--cloud); stroke: var(--cloud-line); stroke-width: 4.5; stroke-linejoin: round; }
+
+/* The safe area inside the bumps, where the content goes. */
+.cloud-body {
+  position: absolute; inset: 22% 17% 20%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center;
+}
+
+@keyframes cloud-in {
+  from { opacity: 0; transform: scale(.6); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/*
+  The trail: a line of small bubbles from the clicked drawer to the
+  cloud, growing as they near it, like a thought rising out of the
+  drawer. drawers.js decides how many (more for a longer way) and where
+  they go (position: fixed, in window coordinates), and staggers their
+  entrance so the trail "travels" from the drawer to the cloud.
+*/
+.trail {
+  position: fixed;
+  width: calc(var(--s) * 1.3); height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) * -.65);   /* centre it on its point */
+  border-radius: 50%;
+  background: var(--cloud);
+  border: 3px solid var(--cloud-line);
+  box-shadow: -3px 3px 0 var(--cloud-line);
+  animation: trail-in .22s ease-out backwards;
+}
+@keyframes trail-in { from { opacity: 0; transform: scale(.2); } }
+
+/* The three states: data-state on the cloud picks what shows. */
+.cloud [data-show] { display: none; }
+.cloud[data-state="thinking"] [data-show="thinking"],
+.cloud[data-state="topic"]    [data-show="topic"],
+.cloud[data-state="error"]    [data-show="error"] { display: flex; }
+
+/* Thinking: three dots swelling in turn. */
+.cloud-dots { gap: 14px; }
+.cloud-dots span {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--cloud-line);
+  animation: dot-puff 1s ease-in-out infinite;
+}
+.cloud-dots span:nth-child(2) { animation-delay: .15s; }
+.cloud-dots span:nth-child(3) { animation-delay: .3s; }
+@keyframes dot-puff {
+  0%, 60%, 100% { transform: scale(.65); opacity: .35; }
+  30%           { transform: scale(1.1); opacity: 1; }
+}
+
+/* The topic, written in Noa's chat handwriting. */
+.cloud-answer { flex-direction: column; align-items: center; gap: 18px; }
+.cloud-topic {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 48px; line-height: 1.05;
+  color: var(--cloud-line);
+  text-wrap: balance;
+}
+.cloud-chat {
+  max-width: 100%;
+  padding: 9px 18px 10px;
+  border: 2.5px solid var(--cloud-line); border-radius: 999px;
+  background: var(--mag-noa);
+  color: #fff;
+  font: 400 18px/1.2 var(--font-hand);
+  box-shadow: -3px 3px 0 var(--cloud-line);
+  cursor: pointer;
+}
+.cloud-chat:active { transform: translate(-2px, 2px); box-shadow: -1px 1px 0 var(--cloud-line); }
+
+/* Something went wrong. */
+.cloud-error { flex-direction: column; align-items: center; gap: 14px; }
+.cloud-error p { margin: 0; font-family: var(--font-hand); font-size: 22px; line-height: 1.3; color: var(--cloud-line); }
+.cloud-retry {
+  padding: 7px 20px 8px;
+  border: 2.5px solid var(--cloud-line); border-radius: 999px;
+  background: var(--cloud);
+  color: var(--cloud-line);
+  font: 400 19px/1.2 var(--font-hand);
+  box-shadow: -3px 3px 0 var(--cloud-line);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cloud, .trail, .cloud-dots span { animation: none; }
+}

@@ -1,5 +1,6 @@
 """
-settings.py -- app-wide configuration that the *frontend* starts from.
+settings.py -- app-wide configuration that the *frontend* starts from:
+the default research websites, and the topic drawers.
 
 Why a separate file instead of more constants at the top of app.py?
 app.py's constants (MODEL_NAME, TEMPERATURE, ...) configure the server's
@@ -8,7 +9,8 @@ and can change in the Settings overlay. Keeping them apart means app.py
 stays about "talking to the AI", and this file can grow as more settings
 are added without cluttering the request-handling code.
 
-How these values reach the browser:
+How the research sites reach the browser (the drawers are simpler; see
+DEFAULT_TOPICS below):
   1. app.py imports DEFAULT_RESEARCH_SITES from here.
   2. The index() route passes it into render_template(...).
   3. index.html writes it into a <script type="application/json"> tag
@@ -32,4 +34,27 @@ DEFAULT_RESEARCH_SITES = [
     {"name": "Scholar",      "url": "https://scholar.google.com"},
     {"name": "Wikipedia",    "url": "https://en.wikipedia.org"},
     {"name": "Encyclopedia", "url": "https://www.encyclopedia.com"},
+]
+
+
+# The topic drawers on the shelf across the top of the page, left to right.
+# Unlike the research sites these never change while the page is open, so
+# they don't travel as JSON: index.html draws them directly with a Jinja
+# {% for %} loop over this list.
+#
+#   label  : written on the drawer's tape. drawers.js sends label + " History"
+#            to the model when it's clicked ("Any" sends just "History").
+#   toys   : the name of the macro in templates/toys.html that draws the
+#            toys sticking out of this drawer.
+#   width  : the drawer's share of the shelf's width (they're all different,
+#            on purpose).
+#   height : the height of the drawer's front, in px (the shelf is 125px
+#            tall; shorter fronts show more of their toys).
+#   tilt   : the slant of the tape label, in degrees.
+DEFAULT_TOPICS = [
+    {"label": "Any",         "toys": "any",         "width": 1.00, "height": 60, "tilt": -3},
+    {"label": "Ancient",     "toys": "ancient",     "width": 1.15, "height": 70, "tilt": 2},
+    {"label": "Middle Ages", "toys": "middle_ages", "width": 1.30, "height": 52, "tilt": -2},
+    {"label": "Pre-Modern",  "toys": "pre_modern",  "width": 1.20, "height": 76, "tilt": 3},
+    {"label": "Modern",      "toys": "modern",      "width": 1.05, "height": 64, "tilt": -3},
 ]
