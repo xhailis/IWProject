@@ -45,13 +45,8 @@ import wiki_graph
 # models through an identical call, so switching MODEL_NAME below is genuinely
 # a one-word change.
 
-# The Sandbox model to talk to. Valid values, per the Portkey model list:
-#   gpt-5-mini, gpt-4o-mini,
-#   gemini-3.1-pro-preview,
-#   claude-opus-4-7, claude-sonnet-4-6, claude-haiku-4-5,
-#   Llama-3.3-70B-Instruct, Llama-4-Scout-17B-16E-Instruct,
-#   mistral-small-2503, mistral-medium-2505
-MODEL_NAME = "claude-sonnet-4-6"
+# The model to talk to. Check Portkey model list for available models
+MODEL_NAME = "claude-sonnet-5-5"
 
 # How creative the student is. 0 = very predictable, 1 = very loose.
 TEMPERATURE = 0.7
