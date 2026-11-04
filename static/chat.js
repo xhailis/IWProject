@@ -9,7 +9,10 @@
        with an "endConvo" event, and this file listens for it.
     4. Hand the finished thread on: after saving it, this file announces
        "conversation-saved" (with the thread attached) for anyone who
-       wants it -- today, the conversation map in subgraph.js.
+       wants it -- today, review.js (the AI comments and the map).
+    5. startTopicChat(topic): put "Did you know that [topic]... (hint)"
+       into the doodle pad. The topic drawers and the map's "talk about
+       this?" question both use it, so the wording lives here, once.
 
   chat.js never talks to eraser.js directly (and vice versa). The eraser
   only knows "the board was wiped end to end"; what that MEANS for the
@@ -42,7 +45,7 @@ const conversation = [];
   The thread that was on the board when it was last wiped end to end.
   Only the most recent one is kept; the next full wipe replaces it.
   It is also sent along with the "conversation-saved" event (see
-  endConversation), which is how subgraph.js gets it.
+  endConversation), which is how review.js gets it.
 */
 let lastEndedConversation = null;
 
@@ -68,6 +71,10 @@ const GREETING = "What do you want to explore today?";
 
 // How long after a full wipe before the greeting reappears on the board.
 const GREETING_DELAY_MS = 400;
+
+// The hint startTopicChat() puts after "Did you know that [topic]... ".
+// It is selected, so your first keystroke replaces it.
+const CHAT_HINT = "(know anything about this? If not, just take as educated a guess as you can, and see where it takes you)";
 
 // ---------------------------------------------------------------------------
 // Element references
@@ -217,6 +224,30 @@ async function sendMessage() {
 }
 
 // ---------------------------------------------------------------------------
+// Starting on a topic
+// ---------------------------------------------------------------------------
+
+/**
+ * Put "Did you know that [topic]... (hint)" into the doodle pad, replacing
+ * whatever was there, and select the hint so your first keystroke replaces
+ * it. Nothing is sent: you finish the sentence and press Send.
+ *
+ * Called by the drawers (drawers.js) and by the map's question
+ * (review.js). One function for both, so a change to the wording or the
+ * selection happens in one place.
+ *
+ * Callers close their windows first: while a modal <dialog> is open,
+ * focus() on anything outside it doesn't stick.
+ */
+function startTopicChat(topic) {
+  const opening = `Did you know that ${topic}... `;
+  inputEl.value = opening + CHAT_HINT;
+  inputEl.focus();
+  // Select from the end of the opening to the end of the hint.
+  inputEl.setSelectionRange(opening.length, opening.length + CHAT_HINT.length);
+}
+
+// ---------------------------------------------------------------------------
 // Ending a conversation
 // ---------------------------------------------------------------------------
 
@@ -241,9 +272,9 @@ function endConversation() {
 
   /*
     Announce the saved thread. Why a second event instead of having
-    subgraph.js listen to "endConvo" too? Two listeners on the same event
+    review.js listen to "endConvo" too? Two listeners on the same event
     run in the order they were added -- i.e. in <script> order -- so the
-    map could run before this function had saved anything. Firing
+    review could start before this function had saved anything. Firing
     "conversation-saved" from HERE, after the save, makes the order part
     of the design rather than an accident of the HTML. The thread rides in
     event.detail, so listeners don't have to reach into this file's

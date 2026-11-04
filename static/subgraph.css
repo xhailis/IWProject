@@ -128,21 +128,6 @@
   30%           { transform: translateY(-14px); }
 }
 
-/* "Try again": a wooden block you press, like the Settings "Add" brick. */
-.block-button {
-  padding: 8px 22px 9px;
-  border: none; border-radius: 8px;
-  background: var(--grain-h), linear-gradient(180deg, #f3dcaf, #deb67a);
-  box-shadow:
-    inset 0 2px 0 rgba(255,255,255,.6),
-    0 5px 0 var(--wood-edge),
-    0 7px 7px rgba(50,28,6,.35);
-  font-family: var(--font-hand-display); font-weight: 700; font-size: 20px;
-  color: var(--ink);
-  cursor: pointer;
-}
-.block-button:active { transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255,255,255,.6), 0 1px 0 var(--wood-edge); }
-
 /* ---------- The map (SVG drawn by subgraph.js) ---------- */
 
 .cork-map { position: absolute; inset: 0; }
@@ -180,12 +165,35 @@
   dominant-baseline: central;
 }
 
-/* String: width and opacity per string, by distance (subgraph.js). */
-.string { fill: none; stroke: var(--string); stroke-linecap: round; }
+/*
+  String: width per string, by distance (subgraph.js). Hidden until you
+  hover a topic: subgraph.js puts .is-lit on that topic's strings, and
+  everything about how that looks is here.
+
+  `opacity` rather than `display: none`, so the change can fade.
+
+  pointer-events: none -- the strings are drawn ON TOP of the notes, and
+  an invisible element still catches the mouse. Without this, a hidden
+  string crossing a note would steal the hover from the note underneath,
+  and the strings would flicker as the mouse moved across it.
+*/
+.string {
+  fill: none; stroke: var(--string); stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s ease-out;
+}
+.string.is-lit { opacity: 1; }
 
 /* Push pins: a coloured head with a small highlight. */
 .pin .head { stroke: rgba(0,0,0,.25); stroke-width: 1; }
 .pin .shine { fill: rgba(255,255,255,.75); }
+
+/*
+  Every part of a topic -- note, pin, name tag -- can be clicked (it asks
+  "Do you want to talk about X with Noa?"), so all three show the hand.
+*/
+.note, .pin, .caption { cursor: pointer; }
 
 /* Name tags under the notes. */
 .caption rect { fill: var(--paper); }
@@ -196,6 +204,45 @@
   text-anchor: middle;
 }
 .caption.centre text { font-family: var(--font-hand-display); font-weight: 700; font-size: 18px; }
+
+/* ---------- The "talk about this?" question ---------- */
+/*
+  The bubble itself is the shared thought bubble (cloud.css); these are
+  only its contents. --cloud and --cloud-line (white, and the comic
+  outline's near-black) come from .cloud-dialog in cloud.css.
+*/
+#map-question .cloud-body { gap: 18px; }
+
+.cloud-question {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 30px; line-height: 1.2;
+  color: var(--cloud-line);
+  text-wrap: balance;            /* even line lengths if it wraps */
+}
+.cloud-question strong { font-weight: 700; }
+
+.cloud-answers { display: flex; justify-content: center; gap: 48px; }
+
+/*
+  No / Yes!: just a word written in pencil on the cloud. The button is the
+  clickable area around the word, the same colour as the cloud, with no
+  border or outline of its own (keyboard focus still shows the page's
+  usual focus ring). A small grow on hover is the only hint it reacts.
+*/
+.pencil-button {
+  padding: 2px 16px;
+  border: none;
+  border-radius: 12px;
+  background: var(--cloud);
+  color: var(--cloud-line);
+  font-family: var(--font-pencil);
+  font-size: 44px; line-height: 1;
+  cursor: pointer;
+  transition: transform .12s;
+}
+.pencil-button:hover  { transform: scale(1.1); }
+.pencil-button:active { transform: scale(.95); }
 
 /* ---------- Under the board: legend and "also discussed" ---------- */
 
@@ -222,6 +269,9 @@
   transform: rotate(var(--tilt, 0deg));
 }
 
+/* The row under everything with "Back to the fact check". */
+.cork-nav { display: flex; }
+
 /* ---------- Narrow screens ---------- */
 @media (max-width: 760px) {
   #subgraph-dialog { padding: 12px 12px 14px; border-radius: 16px; }
@@ -233,4 +283,6 @@
 /* Respect "reduce motion": the pins wait without hopping. */
 @media (prefers-reduced-motion: reduce) {
   .pin-hop span { animation: none; }
+  .pencil-button { transition: none; }
+  .string { transition: none; }       /* strings appear at once, no fade */
 }

@@ -1,0 +1,78 @@
+/*
+  stuck.css -- the "stuck?" sticky note, stuck to the desk left of the
+  doodle pad.
+
+  Builds on style.css (the marker font, --font-marker). Its place on the
+  desk comes from the .pad-row in style.css; this file only draws the note.
+
+  The note is a <button> holding one <span> (the paper). Why two pieces?
+  The paper's folded corner is cut with clip-path, and clip-path also cuts
+  off any box-shadow. So the shadow goes on the button as a drop-shadow
+  filter, which is drawn around whatever shape its content ends up -- the
+  same trick as the drawers' tape labels.
+*/
+
+.stuck-note {
+  --note-blue: #d3e9ff;          /* the map's pastel blue paper */
+  --note-blue-dark: #b4d1ef;     /* the underside of the folded corner */
+  --note-ink: #262220;           /* same marker ink as the drawers' tape */
+  --fold: 18px;                  /* how big the curled-up corner is */
+
+  flex: none;
+  width: 88px; height: 88px;     /* as tall as the doodle pad */
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  transform: rotate(-4deg);
+  filter: drop-shadow(0 4px 4px rgba(60,35,10,.35));
+  transition: transform .15s, filter .15s;
+}
+
+/*
+  Hover: the note lifts a little off the desk (straighter, higher, with a
+  softer, further shadow). Press: it's pushed flat against the desk.
+*/
+.stuck-note:hover {
+  transform: rotate(-2deg) translateY(-3px);
+  filter: drop-shadow(0 9px 7px rgba(60,35,10,.3));
+}
+.stuck-note:active {
+  transform: rotate(-4deg) translateY(1px);
+  filter: drop-shadow(0 1px 1px rgba(60,35,10,.4));
+}
+
+/* The paper itself. */
+.stuck-paper {
+  position: relative;
+  display: grid; place-items: center;
+  width: 100%; height: 100%;
+  padding-bottom: 6px;           /* the text sits a touch above the middle, clear of the fold */
+  background:
+    /* the sticky strip along the top edge, a shade darker */
+    linear-gradient(180deg, rgba(40,80,140,.07) 0 15px, transparent 15px),
+    /* a gentle light-to-shade across the paper */
+    linear-gradient(160deg, #e3f1ff, var(--note-blue) 55%, #c8e0f8);
+  /* the bottom-right corner cut off diagonally: that's where it curls up */
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--fold)), calc(100% - var(--fold)) 100%, 0 100%);
+  font-family: var(--font-marker);
+  font-size: 20px; line-height: 1;
+  color: var(--note-ink);
+}
+
+/*
+  The curled corner: a triangle of the paper's underside, folded over the
+  corner that was cut away above. A gradient "to bottom right" that stops
+  halfway draws exactly the top-left half of this little square.
+*/
+.stuck-paper::after {
+  content: "";
+  position: absolute; right: 0; bottom: 0;
+  width: var(--fold); height: var(--fold);
+  background: linear-gradient(to bottom right, #e6f2ff, var(--note-blue-dark) 50%, transparent 50%);
+}
+
+/* Respect "reduce motion": no lifting animation, just the hover state. */
+@media (prefers-reduced-motion: reduce) {
+  .stuck-note { transition: none; }
+}

@@ -1,0 +1,36 @@
+{#
+  cloud.html -- the comic thought bubble's outline, as Jinja macros.
+
+  Two bubbles use it: the one a topic drawer opens (drawers.js) and the
+  map's "Do you want to talk about X with Noa?" question (subgraph.js).
+  index.html imports this file ({% import "cloud.html" as cloud %}) and:
+
+    * calls cloud.defs() ONCE, at the top of the page. It writes the
+      outline -- one SVG path of 13 scalloped bumps -- into a hidden SVG,
+      with an id. An id must be unique in the page, which is why this
+      part is separate and only written once.
+    * calls cloud.shape() inside EACH bubble. It draws that path twice
+      with <use href="#cloud-outline">: a black copy nudged down-left,
+      then a white copy with a black outline on top, which is what gives
+      the thick, slightly 3-D comic outline (colours in cloud.css).
+
+  Why <use> instead of pasting the path into each bubble: the path is
+  long, and drawing it from one definition means both bubbles always have
+  exactly the same shape. If it's ever redrawn, also update the CLOUD_
+  numbers in cloud.js, which describe its geometry for the trail.
+#}
+
+{% macro defs() %}
+  <svg class="cloud-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <path id="cloud-outline" d="M317.5,54.0 A82.2,82.2 0 0 1 444.5,71.5 A73.7,73.7 0 0 1 547.5,127.5 A35.5,35.5 0 0 1 579.9,181.4 A47.5,47.5 0 0 1 564.8,252.0 A62.4,62.4 0 0 1 490.3,311.0 A60.0,60.0 0 0 1 398.6,339.3 A88.2,88.2 0 0 1 256.7,341.7 A69.5,69.5 0 0 1 141.2,306.7 A53.4,53.4 0 0 1 70.0,243.7 A31.2,31.2 0 0 1 58.2,194.2 A46.9,46.9 0 0 1 98.7,121.8 A53.7,53.7 0 0 1 179.7,76.7 A81.6,81.6 0 0 1 317.5,54.0 Z"/>
+    </defs>
+  </svg>
+{% endmacro %}
+
+{% macro shape() %}
+  <svg class="cloud-shape" viewBox="0 0 640 400" aria-hidden="true" focusable="false">
+    <use href="#cloud-outline" class="cloud-back" transform="translate(-7 7)"/>
+    <use href="#cloud-outline" class="cloud-front"/>
+  </svg>
+{% endmacro %}

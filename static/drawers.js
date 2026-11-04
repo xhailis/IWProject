@@ -16,9 +16,15 @@
   Closing the bubble (a click outside it, or Esc) works at any time; if it
   is still thinking, the request is cancelled.
 
+  The bubble itself -- opening it, its trail, closing on an outside click
+  -- is shared with the map's question, in cloud.js (and cloud.css,
+  templates/cloud.html). The pad text is written by startTopicChat() in
+  chat.js, which the map uses too. This file is only what's specific to
+  the drawers: which topic to ask for, rerolls, and the bubble's states.
+
   The drawers themselves are plain HTML written by index.html from
-  settings.py; this file only adds behaviour. Needs callModel.js (loaded
-  before it) and the doodle pad (#input) from index.html.
+  settings.py; this file only adds behaviour. Needs callModel.js, chat.js
+  and cloud.js, all loaded before it.
 */
 
 // ---------------------------------------------------------------------------
@@ -26,35 +32,6 @@
 // ---------------------------------------------------------------------------
 
 const DRAWER_URL = "/api/drawer";
-
-// The hint put into the doodle pad after "Did you know that [topic]... ".
-// It is selected, so your first keystroke replaces it.
-const CHAT_HINT = "(know anything about this? If not, just take as educated a guess as you can, and see where it takes you)";
-
-/*
-  The trail: about one bubble every TRAIL_SPACING px between the drawer
-  and the cloud (at least TRAIL_MIN, at most TRAIL_MAX), growing from
-  TRAIL_SIZE_START px at the drawer to TRAIL_SIZE_END px at the cloud.
-*/
-const TRAIL_SPACING = 42;
-const TRAIL_MIN = 4;
-const TRAIL_MAX = 12;
-const TRAIL_SIZE_START = 10;
-const TRAIL_SIZE_END = 30;
-const TRAIL_STAGGER_MS = 45;     // the bubbles pop in one after another, drawer first
-
-/*
-  The cloud drawing's geometry, in the coordinates of its SVG viewBox
-  (index.html: viewBox="0 0 640 400"). Its bumps sit on an ellipse 262 x
-  146 around the middle (320, 200) and reach about 38 further out; the
-  trail ends just outside them. If the cloud path is ever redrawn, these
-  are the numbers to update.
-*/
-const CLOUD_VIEW_WIDTH = 640;
-const CLOUD_CENTRE_X = 320;
-const CLOUD_CENTRE_Y = 200;
-const CLOUD_REACH_X = 262 + 38;
-const CLOUD_REACH_Y = 146 + 38;
 
 /*
   Rerolling. A reroll sends the drawer's usual text plus a second line:
@@ -85,8 +62,6 @@ const cloudErrorText = document.getElementById("cloud-error-text");
 const cloudChatButton = document.getElementById("cloud-chat");
 const cloudRetryButton = document.getElementById("cloud-retry");
 const cloudDiceButton = document.getElementById("cloud-dice");
-const cloudTrail = document.getElementById("cloud-trail");
-const chatPad = document.getElementById("input");          // the doodle pad
 
 // ---------------------------------------------------------------------------
 // State
@@ -150,8 +125,9 @@ function openTopicDrawer(label) {
   shownTopics = [];                               // a fresh bubble avoids nothing yet
   drawer.classList.add("is-open");
 
-  cloudDialog.showModal();
-  drawCloudTrail();
+  // Open the bubble (cloud.js), with a trail of little bubbles back to
+  // this drawer.
+  openCloud(cloudDialog, { from: drawer });
   askForTopic();
 }
 
@@ -269,68 +245,20 @@ function showCloudState(state) {
 }
 
 // ---------------------------------------------------------------------------
-// The trail back to the drawer
-// ---------------------------------------------------------------------------
-
-/**
- * Lay a line of small bubbles from just under the open drawer to the edge
- * of the cloud, more of them for a longer way.
- *
- * The cloud's edge is found on its ellipse (see the CLOUD_ settings) in
- * the direction of the drawer. Positions are window coordinates, because
- * the bubbles are position: fixed.
- */
-function drawCloudTrail() {
-  if (!openDrawer) return;
-
-  const from = openDrawer.getBoundingClientRect();
-  // The dialog's box rather than the cloud's: the cloud is in the middle
-  // of its grow-in animation, and its scaled-down box would put the trail
-  // in the wrong place. The dialog has no padding, so the boxes match.
-  const box = cloudDialog.getBoundingClientRect();
-  const scale = box.width / CLOUD_VIEW_WIDTH;
-  const centreX = box.left + CLOUD_CENTRE_X * scale;
-  const centreY = box.top + CLOUD_CENTRE_Y * scale;
-
-  const startX = from.left + from.width / 2;
-  const startY = from.bottom + 8;
-  // The angle on the ellipse that points at the drawer, then that point.
-  const angle = Math.atan2((startY - centreY) / CLOUD_REACH_Y, (startX - centreX) / CLOUD_REACH_X);
-  const endX = centreX + Math.cos(angle) * CLOUD_REACH_X * scale;
-  const endY = centreY + Math.sin(angle) * CLOUD_REACH_Y * scale;
-
-  const distance = Math.hypot(endX - startX, endY - startY);
-  const count = Math.max(TRAIL_MIN, Math.min(TRAIL_MAX, Math.round(distance / TRAIL_SPACING)));
-
-  cloudTrail.replaceChildren();
-  for (let i = 0; i < count; i++) {
-    const t = (i + 0.5) / count;                   // 0 = at the drawer, 1 = at the cloud
-    const bubble = document.createElement("span");
-    bubble.className = "trail";
-    bubble.style.setProperty("--s", TRAIL_SIZE_START + (TRAIL_SIZE_END - TRAIL_SIZE_START) * t + "px");
-    bubble.style.left = startX + (endX - startX) * t + "px";
-    bubble.style.top = startY + (endY - startY) * t + "px";
-    bubble.style.animationDelay = i * TRAIL_STAGGER_MS + "ms";
-    cloudTrail.append(bubble);
-  }
-}
-
-// ---------------------------------------------------------------------------
 // "Chat about this with Noa"
 // ---------------------------------------------------------------------------
 
 /**
  * Close the bubble and put "Did you know that [topic]... (hint)" into the
- * doodle pad, replacing whatever was there, with the hint selected so
- * your first keystroke replaces it. It isn't sent: you finish the
+ * doodle pad (startTopicChat, chat.js). It isn't sent: you finish the
  * sentence and press Send. The conversation on the board carries on.
+ *
+ * The bubble closes FIRST: while a modal <dialog> is open, nothing
+ * outside it can take the keyboard focus.
  */
 function chatAboutTopic() {
-  const opening = `Did you know that ${drawerTopic}... `;
-  chatPad.value = opening + CHAT_HINT;
   cloudDialog.close();
-  chatPad.focus();
-  chatPad.setSelectionRange(opening.length, opening.length + CHAT_HINT.length);
+  startTopicChat(drawerTopic);
 }
 
 // ---------------------------------------------------------------------------
@@ -359,20 +287,10 @@ for (const type of ["animationend", "animationcancel"]) {
 }
 
 /*
-  Close on a click outside the bubble. A click on the dimmed backdrop is
-  reported as a click on the <dialog> itself, and so is a click on the
-  transparent corners around the cloud drawing (drawers.css lets those
-  fall through). Clicks on the cloud or its buttons have a different
-  target, so they don't close it.
-*/
-cloudDialog.addEventListener("click", (event) => {
-  if (event.target === cloudDialog) cloudDialog.close();
-});
-
-/*
-  "close" fires however the bubble was closed: a click outside, Esc (which
-  <dialog> handles by itself), or the chat button. Cancel a request still
-  in flight and let the drawer slide back in.
+  "close" fires however the bubble was closed: a click outside (cloud.js
+  handles that for every bubble), Esc (which <dialog> handles by itself),
+  or the chat button. Cancel a request still in flight and let the drawer
+  slide back in. (cloud.js clears the trail on its own "close" listener.)
 */
 cloudDialog.addEventListener("close", () => {
   if (drawerRequest) drawerRequest.abort();
@@ -381,7 +299,3 @@ cloudDialog.addEventListener("close", () => {
   openDrawer = null;
 });
 
-// The window changing size moves both the drawer and the cloud.
-window.addEventListener("resize", () => {
-  if (cloudDialog.open) drawCloudTrail();
-});

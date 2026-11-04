@@ -1,16 +1,34 @@
 /*
   subgraph.js -- the conversation map.
 
-  When a conversation ends, chat.js announces "conversation-saved" with the
-  finished thread. If you wrote at least MIN_USER_MESSAGES messages in it,
-  this file:
-    1. opens the corkboard window straight away ("Noa is mapping..."),
-    2. sends the thread to POST /api/subgraph,
+  When a long enough conversation ends, review.js calls startMap(thread)
+  here, and this file:
+    1. sends the thread to POST /api/subgraph in the background, while you
+       read the fact check,
+    2. opens the corkboard window when review.js asks (openMapWindow, after
+       the fact check's "See the map" button) -- "Noa is mapping..." if the
+       answer isn't back yet,
     3. pins the answer to the board: one paper note per topic, its AREA
        proportional to its share of the conversation, placed in rings
        around the main topic by how many Wikipedia links away it is, with
        string between every two topics within 5 links of each other
-       (thicker and darker = closer).
+       (thicker = closer). The strings are hidden until you hover a topic:
+       then that topic's strings appear (see lightStringsOf).
+    4. clicking a topic asks "Do you want to talk about X with Noa?" in a
+       thought bubble on top of the map (askAboutTopic). "No" goes back to
+       the map; "Yes!" is reported as "map-talk-about" (review.js does the
+       rest).
+
+  The fact check and the map are one "review", and review.js runs it --
+  including the rule for which conversations get a map. This file only
+  knows its own window, and reports what happens in it as events on
+  `document`: "map-back" (the "Back to the comments" button),
+  "map-closed" (the window closed, for any reason) and "map-talk-about"
+  (with the topic: "Yes!" in the question bubble). factcheck.js has the
+  same shape for the fact-check window.
+
+  The question bubble is the shared thought bubble (cloud.js, loaded
+  before this file, opens it; cloud.css draws it).
 
   The request goes through callModel() (callModel.js), the helper chat.js
   uses too. Drawing uses D3 v7, loaded from a CDN in index.html as the
@@ -27,10 +45,6 @@
 // ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------
-
-// Only map conversations where you wrote at least this many messages.
-// Shorter ones end silently, with no request and no window.
-const MIN_USER_MESSAGES = 3;
 
 const SUBGRAPH_URL = "/api/subgraph";
 
@@ -89,12 +103,23 @@ let mapSimulation = null;
 // The thread being mapped, so "Try again" can resend it.
 let threadToMap = null;
 
+// The topic the question bubble is asking about (a Wikipedia title).
+let askedTopic = null;
+
+/*
+  A map that arrived while its window was closed, waiting to be drawn.
+  drawMap() measures the board to fit the map to it, and a closed
+  <dialog> has no size (everything measures 0), so drawing waits until
+  openMapWindow() shows the board.
+*/
+let pendingMap = null;
+
 /*
   The request in flight, if any. An AbortController is the browser's way
   to cancel a fetch: its `signal` goes to callModel(), which hands it to
   fetch(), and calling abort() then makes callModel throw an error with
-  `aborted: true`. Closing the window calls abort(), so a map nobody is
-  waiting for is never drawn.
+  `aborted: true`. Ending the review calls cancelMap(), which calls
+  abort(), so a map nobody is waiting for is never drawn.
 */
 let mapController = null;
 
@@ -114,6 +139,11 @@ const mapFooter = document.getElementById("subgraph-footer");
 const mapLegend = document.getElementById("subgraph-legend");
 const mapUnmatched = document.getElementById("subgraph-unmatched");
 const mapUnmatchedList = document.getElementById("subgraph-unmatched-list");
+const mapBackButton = document.getElementById("subgraph-back");
+const questionDialog = document.getElementById("map-question");
+const questionTopic = document.getElementById("map-question-topic");
+const questionNoButton = document.getElementById("map-question-no");
+const questionYesButton = document.getElementById("map-question-yes");
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -181,16 +211,17 @@ function renderFooter(unmatched, { showLegend }) {
 // Asking the server
 // ---------------------------------------------------------------------------
 
-/** Open the window for a just-ended thread, if it's long enough. */
-function startMapping(thread) {
-  const yourMessages = thread.filter((message) => message.role === "user").length;
-  if (yourMessages < MIN_USER_MESSAGES) return;      // too short: skip silently
-
+/**
+ * Start mapping a thread in the background. The window stays closed
+ * (openMapWindow shows it). Which threads get a map is review.js's call.
+ */
+function startMap(thread) {
   threadToMap = thread;
-  if (!mapDialog.open) mapDialog.showModal();
+  pendingMap = null;                     // a map of an older thread is no use
 
   // index.html loads D3 from a CDN; without it nothing can be drawn, so
-  // say so instead of spending an AI request on a map that can't appear.
+  // say so (when the window opens) instead of spending an AI request on a
+  // map that can't appear.
   if (typeof d3 === "undefined") {
     showProblem(
       "The graph library (D3) couldn't load, so the map can't be drawn. " +
@@ -200,6 +231,36 @@ function startMapping(thread) {
     return;
   }
   requestMap();
+}
+
+/**
+ * Show the map window: the map if it's drawn, "Noa is mapping..." if it's
+ * still on its way, or the problem if it failed. If the map arrived while
+ * the window was closed, this is where it finally gets drawn.
+ */
+function openMapWindow() {
+  if (!mapDialog.open) mapDialog.showModal();
+  if (pendingMap) {
+    const data = pendingMap;
+    pendingMap = null;
+    drawMap(data);
+  }
+}
+
+function closeMapWindow() {
+  mapDialog.close();
+}
+
+/** Stop waiting for a map: the review is over. */
+function cancelMap() {
+  if (mapController) mapController.abort();
+  mapController = null;
+  pendingMap = null;
+}
+
+/** For review.js, which needs to know when a close is really a switch. */
+function mapWindowIsOpen() {
+  return mapDialog.open;
 }
 
 /**
@@ -224,10 +285,12 @@ async function requestMap() {
 
     lastSubgraph = data;
     lastUnmatchedTopics = data.unmatched;
-    drawMap(data);
+    // Draw now if the board is showing; otherwise when it's opened.
+    if (mapDialog.open) drawMap(data);
+    else pendingMap = data;
 
   } catch (error) {
-    // Closing the window aborts the request on purpose: nothing to show.
+    // Ending the review aborts the request on purpose: nothing to show.
     if (error.aborted || controller !== mapController) return;
 
     if (error instanceof ModelCallError) {
@@ -504,6 +567,35 @@ function stringPath(link) {
  * Move every element to its node's current position. Called once now;
  * the hook for animation and dragging later (see the top comment).
  */
+/**
+ * Show the strings attached to `node`, and hide all the others. Pass null
+ * to hide every string. Runs when the mouse moves onto or off a topic.
+ *
+ * It only decides WHICH strings: it toggles the .is-lit class, and what a
+ * lit (or unlit) string looks like -- visible, hidden, the fade between --
+ * is up to subgraph.css. That keeps the look in the stylesheet, where the
+ * rest of the map's look already is.
+ *
+ * link.source and link.target are the node objects themselves here (d3's
+ * forceLink swapped the titles for the objects in settleLayout), so a
+ * plain === tells whether a string ends at this topic.
+ */
+function lightStringsOf(node) {
+  d3.select(mapSvg).selectAll(".string")
+    .classed("is-lit", (link) => node !== null && (link.source === node || link.target === node));
+}
+
+/**
+ * A topic on the map was clicked: ask "Do you want to talk about X with
+ * Noa?" in the thought bubble, on top of the map. No trail (by decision):
+ * the bubble just appears over the dimmed corkboard.
+ */
+function askAboutTopic(title) {
+  askedTopic = title;
+  questionTopic.textContent = title;      // textContent: the title is the AI's text
+  openCloud(questionDialog);               // cloud.js
+}
+
 function positionMap(svg) {
   svg.selectAll(".note").attr("transform", (d) => `translate(${d.x},${noteCentreY(d)}) rotate(${d.tilt})`);
   svg.selectAll(".pin").attr("transform", (d) => `translate(${pinPoint(d)})`);
@@ -667,17 +759,17 @@ function drawMap(data) {
     .style("font-size", (d) => Math.max(10, d.side * 0.3) + "px")
     .text((d) => formatShare(d.value));
 
-  // --- 7. Strings: closer topics get thicker, darker string -----------------
-  // Scales map a distance (1..maxHops) linearly onto a width and an opacity.
+  // --- 7. Strings: closer topics get thicker string ---------------------------
+  // A scale maps a distance (1..maxHops) linearly onto a width. Every string
+  // is the same full red; only the width shows the distance. They all start
+  // hidden (subgraph.css) -- see step 10 for what shows them.
   const stringWidth = d3.scaleLinear().domain([1, data.maxHops]).range([3.2, 0.9]);
-  const stringOpacity = d3.scaleLinear().domain([1, data.maxHops]).range([0.9, 0.3]);
   stringLayer.selectAll(".string")
-    // farthest first, so the strongest strings are drawn on top
+    // farthest first, so the thickest strings are drawn on top
     .data([...links].sort((a, b) => b.distance - a.distance))
     .join("path")
       .attr("class", "string")
-      .style("stroke-width", (link) => stringWidth(link.distance))
-      .style("stroke-opacity", (link) => stringOpacity(link.distance));
+      .style("stroke-width", (link) => stringWidth(link.distance));
 
   // --- 8. Pins ------------------------------------------------------------------
   const pins = pinLayer.selectAll(".pin")
@@ -692,6 +784,19 @@ function drawMap(data) {
   positionMap(svg);
   fitView(svg, nodes, rings, boardWidth, boardHeight);
 
+  // --- 10. Hover a topic to see its strings, click it to talk about it -------
+  // A topic is drawn as three separate elements in three layers -- its note,
+  // its pin and its name tag -- so all three get the same listeners; each
+  // carries the topic's node object as its d3 datum (the `d` below).
+  //
+  // Moving from a topic's note onto its own pin fires mouseleave (hide all)
+  // and then mouseenter (show them again) within the same mouse move, so the
+  // browser only ever paints the end result: no flicker.
+  svg.selectAll(".note, .pin, .caption")
+    .on("mouseenter", (event, d) => lightStringsOf(d))
+    .on("mouseleave", () => lightStringsOf(null))
+    .on("click", (event, d) => askAboutTopic(d.id));
+
   // A one-sentence description for screen readers.
   svg.attr("aria-label",
     `Map of the conversation around ${centreTitle}: ` +
@@ -702,25 +807,46 @@ function drawMap(data) {
 // Events
 // ---------------------------------------------------------------------------
 
-// chat.js fires this after saving the thread that was just wiped.
-document.addEventListener("conversation-saved", (event) => startMapping(event.detail.thread));
-
 mapRetryButton.addEventListener("click", requestMap);
 
-mapCloseButton.addEventListener("click", () => mapDialog.close());
+mapCloseButton.addEventListener("click", closeMapWindow);
 
 /*
-  "close" fires however the window was closed: the knob, or the Esc key
-  (which <dialog> handles by itself). Either way, stop waiting for a map.
+  The question bubble. "No" just closes it, back to the map underneath (a
+  click outside or Esc do the same: cloud.js and <dialog> handle those).
+  Closing the bubble doesn't touch the map's window, so nothing else
+  happens.
+
+  "Yes!" closes it too, then announces the topic. review.js listens: it
+  ends the review (closing the map) and fills the doodle pad. The bubble
+  closes first so the "map-talk-about" listener runs with only the map
+  left to close.
+*/
+questionNoButton.addEventListener("click", () => questionDialog.close());
+
+questionYesButton.addEventListener("click", () => {
+  questionDialog.close();
+  document.dispatchEvent(new CustomEvent("map-talk-about", { detail: { topic: askedTopic } }));
+});
+
+// "Back to the comments": announce it; review.js does the switching.
+mapBackButton.addEventListener("click", () => {
+  document.dispatchEvent(new CustomEvent("map-back"));
+});
+
+/*
+  "close" fires however the window closed: the knob, Esc (which <dialog>
+  handles by itself), or review.js switching back to the fact check. This
+  file doesn't decide what that means; it reports it, and review.js
+  decides (a switch, or the end of the review -- see review.js).
 
   Unlike Settings, clicking the dimmed backdrop does NOT close this
-  window: it opens while you are still dragging the eraser, so the very
-  release of that drag could otherwise land on the backdrop and close it.
+  window (nor the fact check): a stray click shouldn't end the review.
 
-  Note that aborting only stops the BROWSER waiting. The server still
-  finishes the AI call it already started; its answer is just never used.
+  Note that aborting (in cancelMap) only stops the BROWSER waiting. The
+  server still finishes the AI call it already started; its answer is
+  just never used.
 */
 mapDialog.addEventListener("close", () => {
-  if (mapController) mapController.abort();
-  mapController = null;
+  document.dispatchEvent(new CustomEvent("map-closed"));
 });

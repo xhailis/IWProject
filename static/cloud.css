@@ -1,0 +1,105 @@
+/*
+  cloud.css -- the comic thought bubble, shared by two features:
+    - the topic drawers (drawers.css / drawers.js): "here's a topic",
+    - the map's question (subgraph.css / subgraph.js): "Do you want to
+      talk about X with Noa?".
+
+  This file is only the bubble itself: the transparent <dialog> around it,
+  the cloud drawing, the clicks that should fall through its corners, the
+  grow-in animation and the trail of little bubbles. What goes INSIDE a
+  bubble (the topic and dice, or the question and its answers) is styled
+  by that feature's own stylesheet.
+
+  The drawing's markup comes from the cloud.shape() macro in
+  templates/cloud.html; the behaviour (open, trail, close on an outside
+  click) from cloud.js.
+*/
+
+/* The 0x0 SVG holding the shared outline (cloud.defs()) takes no space. */
+.cloud-defs { position: absolute; }
+
+/*
+  A <dialog> with no box of its own: everything you see is the cloud
+  inside it. showModal() still gives it the dimmed backdrop, Esc to
+  close, and keeps keyboard focus inside. Each bubble's <dialog> has the
+  class .cloud-dialog; the two colours below are used by everything in
+  it, including each feature's own buttons.
+*/
+.cloud-dialog {
+  --cloud: #ffffff;
+  --cloud-line: #1d1d1d;         /* the comic-book outline */
+
+  overflow: visible;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+}
+.cloud-dialog::backdrop { background: rgba(40,25,10,.38); }
+
+/*
+  The cloud is a drawing (an SVG path of 13 scalloped bumps, defined once
+  in templates/cloud.html) with the content laid over its middle. The path is used
+  twice: once in black, nudged down and to the left, then in white with a
+  black outline on top -- which gives the thick, slightly 3-D cartoon
+  outline of a comic thought bubble. A fixed aspect ratio keeps the bumps
+  round at any size.
+*/
+.cloud {
+  position: relative;
+  width: min(640px, calc(100vw - 80px));
+  aspect-ratio: 640 / 400;
+  filter: drop-shadow(0 14px 18px rgba(40,25,10,.3));
+  animation: cloud-in .35s cubic-bezier(.3, 1.4, .5, 1);
+}
+.cloud-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+/*
+  Clicks: only the painted cloud and the buttons inside it should catch
+  them. Everything else in the cloud's rectangular box (the transparent
+  corners around the bumps) lets clicks fall through to the <dialog>
+  underneath, which cloud.js treats as "clicked outside": close.
+  pointer-events is inherited, so it's switched off on the whole cloud and
+  back on for the parts that should react.
+*/
+.cloud { pointer-events: none; }
+.cloud-back, .cloud-front { pointer-events: visiblePainted; }   /* only where the drawing is painted */
+.cloud-body button { pointer-events: auto; }
+/* The two <use> copies. The path itself sets no colours, so these reach it. */
+.cloud-back  { fill: var(--cloud-line); }
+.cloud-front { fill: var(--cloud); stroke: var(--cloud-line); stroke-width: 4.5; stroke-linejoin: round; }
+
+/* The safe area inside the bumps, where the content goes. */
+.cloud-body {
+  position: absolute; inset: 22% 17% 20%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center;
+}
+
+@keyframes cloud-in {
+  from { opacity: 0; transform: scale(.6); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/*
+  The trail: a line of small bubbles from the element the bubble came
+  from (a drawer) to the cloud, growing as they near it, like a thought
+  rising out of it. cloud.js decides how many (more for a longer way) and
+  where they go (position: fixed, in window coordinates), and staggers
+  their entrance so the trail "travels" towards the cloud.
+*/
+.trail {
+  position: fixed;
+  width: calc(var(--s) * 1.3); height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) * -.65);   /* centre it on its point */
+  border-radius: 50%;
+  background: var(--cloud);
+  border: 3px solid var(--cloud-line);
+  box-shadow: -3px 3px 0 var(--cloud-line);
+  animation: trail-in .22s ease-out backwards;
+}
+@keyframes trail-in { from { opacity: 0; transform: scale(.2); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cloud, .trail { animation: none; }
+}

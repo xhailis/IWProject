@@ -22,7 +22,8 @@ DEFAULT_TOPICS below):
 """
 
 # The research websites shown in the left sidebar when the page loads.
-# Every entry starts toggled ON. Colours are NOT set here: the frontend
+# Only used while the research tools are switched on (RESEARCH_TOOLS_ENABLED
+# in app.py -- currently off). Every entry starts toggled ON. Colours are NOT set here: the frontend
 # hands them out from its palette in list order (see SITE_COLORS in
 # static/settings.js).
 #

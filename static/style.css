@@ -18,6 +18,11 @@
   and dotted magnetic screen appear in the chat, the input and the Settings
   form. Defining each once here means the feature stylesheets never depend
   on each other, only on this file -- the same one-way rule the JS follows.
+
+  Note: the research tools (tray, roulette, Settings, pinball) are switched
+  off for now (RESEARCH_TOOLS_ENABLED in app.py). A few parts below are only
+  used by them and are left in place, marked "(research tools only)", so
+  switching them back on just works.
 */
 
 /* ========================================================================
@@ -30,8 +35,8 @@
   /* wood */
   --wood-light:  #efd3a2;
   --wood:        #e4c089;
-  --wood-shade:  #cf9f62;     /* inside of the tray */
-  --wood-shade-2:#d9ae72;
+  --wood-shade:  #cf9f62;     /* inside of the tray (research tools only; currently unused) */
+  --wood-shade-2:#d9ae72;     /* (research tools only; currently unused) */
   --wood-edge:   #b98449;     /* the visible side of a block */
   --wood-deep:   #7a4f25;     /* the dark gap around a piece in its slot */
   --ink:         #3d2410;     /* burned-in text */
@@ -70,8 +75,9 @@
   --font-ui:      "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-block:   "Domine", "Century Schoolbook", Georgia, serif;
   --font-marker:  "Permanent Marker", "Marker Felt", "Comic Sans MS", cursive;   /* the drawers' tape labels */
+  --font-pencil:  "Reenie Beanie", "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;   /* pencil scribble: the map question's No / Yes! */
 
-  --tray-width: 138px;
+  --tray-width: 138px;        /* the tray's column, added by research.css (research tools only) */
 
   /*
     Wood grain, drawn without any image files: an SVG noise filter
@@ -95,7 +101,8 @@ button { font: inherit; }
    ======================================================================== */
 
 /*
-  The ABC block. Its paint colour comes in as --c (set per block by the
+  The ABC block (research tools only: the tray, the roulette and the
+  Settings rows). Its paint colour comes in as --c (set per block by the
   JS), which the painted border and the letter both use.
 
   The "3D" is faked with box-shadows: a solid shadow 6px straight down in
@@ -163,7 +170,8 @@ button { font: inherit; }
   mask-size: 2.6px 2.6px;
 }
 
-/* A piece dropped into a slot in the desk: a dark gap, then a lit edge. */
+/* A piece dropped into a slot in the desk: a dark gap, then a lit edge.
+   (Currently unused by anything; kept with the other toy parts.) */
 .slotted {
   box-shadow:
     0 0 0 3px var(--wood-deep),
@@ -173,7 +181,8 @@ button { font: inherit; }
 
 /*
   Close button for the overlays: a turned wooden knob with an ✕ burned in.
-  Shared because two dialogs use it (Settings and the conversation map).
+  Shared because three dialogs use it (Settings, the fact check and the
+  conversation map).
 */
 .knob-close {
   flex: none;
@@ -187,6 +196,35 @@ button { font: inherit; }
   cursor: pointer;
 }
 .knob-close:active { transform: translateY(3px); box-shadow: 0 1px 0 #9a6a33; }
+
+/*
+  A wooden block you press, like the Settings "Add" brick: "Try again",
+  "See the map", "Back to the fact check". Shared because both the fact
+  check and the map use it.
+*/
+.block-button {
+  padding: 8px 22px 9px;
+  border: none; border-radius: 8px;
+  background: var(--grain-h), linear-gradient(180deg, #f3dcaf, #deb67a);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.6),
+    0 5px 0 var(--wood-edge),
+    0 7px 7px rgba(50,28,6,.35);
+  font-family: var(--font-hand-display); font-weight: 700; font-size: 20px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.block-button:active { transform: translateY(4px); box-shadow: inset 0 2px 0 rgba(255,255,255,.6), 0 1px 0 var(--wood-edge); }
+/*
+  Disabled: faded and flat (no press-down), so it reads as "not now"
+  rather than "broken". Whoever disables one shows a note saying why.
+*/
+.block-button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.6), 0 3px 0 var(--wood-edge);
+}
 
 /*
   Present for screen readers (and the page's outline), invisible on
@@ -232,30 +270,36 @@ body {
 
 /*
   The desk top, one step down from the rim, and the grid that places every
-  piece. grid-template-areas draws the layout as a little map: "tray"
-  appears in all three rows, so the tray runs the full height on the left.
+  piece. grid-template-areas draws the layout as a little map: one column,
+  drawers on top, the board under them, the doodle pad at the bottom, each
+  the full width of the desk.
 
   The 1fr row (the board) takes all the height the drawers and pad don't use,
   which is what keeps the input pinned to the bottom. minmax(0, ...) lets
   the board shrink below its content's natural size, so long conversations
   scroll inside the board instead of stretching the page.
 
-  column-gap is wide on purpose: the board's white carry handles stick out
-  into that gap.
+  The side padding is 34px on BOTH sides because the board's white carry
+  handles stick out 30px left and right.
+
+  The research tray, when it's switched on, brings its own column:
+  research.css adds it on the left (with "tray" in every row of the map),
+  and the column-gap below -- wide so the board's left handle fits in it --
+  only matters then.
 */
 .desk-top {
   height: 100%;
   border-radius: 14px;
-  padding: 18px 34px 18px 18px;
+  padding: 18px 34px;
   background: var(--grain-h), linear-gradient(180deg, var(--wood), #dcb57c);
   box-shadow: inset 0 4px 8px rgba(90,55,20,.35), inset 0 0 0 1px rgba(122,79,37,.35);
   display: grid;
-  grid-template-columns: var(--tray-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    "tray drawers"
-    "tray board"
-    "tray pad";
+    "drawers"
+    "board"
+    "pad";
   column-gap: 34px;
   row-gap: 20px;
 }
@@ -384,8 +428,19 @@ body {
    6. The doodle pad (input) and stylus (Send)
    ======================================================================== */
 
-.pad {
+/*
+  The bottom row of the desk: the "stuck?" sticky note (stuck.css), then
+  the doodle pad. The row, not the pad, takes the grid's "pad" slot, and
+  lays the two out side by side; the pad gets all the width the note
+  doesn't use. align-items: center lines the note up with the pad.
+*/
+.pad-row {
   grid-area: pad;
+  display: flex; align-items: center; gap: 22px;
+}
+
+.pad {
+  flex: 1; min-width: 0;         /* fill the row, and let the text box shrink */
   display: flex; align-items: center; gap: 18px;
   border-radius: 24px;
   padding: 12px 16px;
@@ -452,10 +507,10 @@ dialog {
    8. Narrow screens
    ======================================================================== */
 /*
-  Under 760px wide, the desk becomes one column: drawers, tray (as a
-  sideways-scrolling row of blocks), board, pad. The page scrolls instead of
-  fitting the window, and the pinball becomes a plain settings button
-  (pinball.css).
+  Under 760px wide, the page scrolls instead of fitting the window, and the
+  board gets a fixed height. (With the research tools on, research.css
+  slots the tray in as a sideways-scrolling row under the drawers, and the
+  pinball becomes a plain settings button -- pinball.css.)
 */
 @media (max-width: 760px) {
   html, body { height: auto; }
@@ -465,8 +520,8 @@ dialog {
     height: auto;
     padding: 12px;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto 60vh auto;
-    grid-template-areas: "drawers" "tray" "board" "pad";
+    grid-template-rows: auto 60vh auto;
+    grid-template-areas: "drawers" "board" "pad";
     column-gap: 0;
   }
   .grip { display: none; }

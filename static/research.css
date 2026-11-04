@@ -7,6 +7,31 @@
   the tray are in pinball.css.
 */
 
+/* ---------- The tray's place on the desk ---------- */
+
+/*
+  The tray brings its own column. style.css lays the desk out without it
+  (drawers / board / pad, full width). This file is only loaded while the
+  research tools are switched on (RESEARCH_TOOLS_ENABLED in app.py), and
+  then these rules add the tray down the left side of all three rows.
+
+  Why they win over style.css's .desk-top: same selector, same
+  specificity, so the one that comes later wins -- and index.html links
+  this file right after style.css.
+
+  The left padding shrinks back to 18px because the tray, unlike the
+  board, has no handle sticking out; the board's left handle sits in the
+  column-gap between the tray and the board instead.
+*/
+.desk-top {
+  padding-left: 18px;
+  grid-template-columns: var(--tray-width) minmax(0, 1fr);
+  grid-template-areas:
+    "tray drawers"
+    "tray board"
+    "tray pad";
+}
+
 /* ---------- The tray: a divided wooden storage bin ---------- */
 
 .tray {
@@ -295,6 +320,19 @@
 
 /* ---------- Narrow screens ---------- */
 @media (max-width: 760px) {
+  /*
+    One column again, with the tray as a row under the drawers. These must
+    be repeated here: the wide-screen .desk-top rule above comes after
+    style.css's narrow-screen one, so without this it would win on small
+    screens too.
+  */
+  .desk-top {
+    padding-left: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 60vh auto;
+    grid-template-areas: "drawers" "tray" "board" "pad";
+  }
+
   /* the tray becomes a sideways-scrolling row across the top */
   .tray { flex-direction: row; align-items: stretch; overflow-x: auto; }
   .tray-title { display: none; }

@@ -13,8 +13,11 @@ The whole server is one file on purpose. It only has these jobs:
       AI parts of it.
   5. When a topic drawer is clicked, ask a small, cheap model for one
       random topic in that period of history (POST /api/drawer).
+  6. When a conversation ends, ask the AI for comments on what was said,
+      returned as table rows (POST /api/factcheck; on screen it's called
+      "AI comments").
 
-All three AI calls go through one helper, call_model(), so the details of
+All four AI calls go through one helper, call_model(), so the details of
 talking to the Sandbox (and of reporting its failures) live in one place.
 
 """
@@ -69,6 +72,16 @@ PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "student.txt")
 MAX_MESSAGES = 100
 MAX_MESSAGE_CHARS = 10000
 
+# --- Page features -----------------------------------------------------------
+# The research tools: the tray of research websites down the left side (with
+# the Research Roulette), the Settings board, and the pinball ball that opens
+# it. Switched off: the page shows only the topic drawers and the chat.
+# Nothing is deleted -- research.*, settings.* and pinball.* stay in static/,
+# and index.html keeps their markup inside {% if research_tools_enabled %}
+# blocks, so the browser simply never receives them. True brings them all
+# back, layout included (research.css adds the tray's column to the desk).
+RESEARCH_TOOLS_ENABLED = False
+
 # --- The conversation map (POST /api/subgraph) ------------------------------
 # Kept separate from the chat settings above: this call wants the opposite
 # temperament. Noa's chat should be lively; picking topics should be
@@ -91,6 +104,39 @@ SUBGRAPH_JSON_CONTRACT = (
     f"At most {SUBGRAPH_MAX_TOPICS} topics, no duplicates; values > 0, sum = 100. "
     'Use canonical article titles, e.g. "Rayleigh scattering".'
 )
+
+# --- The AI comments (POST /api/factcheck) ----------------------------------
+# On screen this is "AI comments": a comment from an AI on each thing that was
+# said, with no right/wrong verdict (by decision, 2026-11). It started out as
+# a fact check, and the code's names (factcheck, FACTCHECK_...) were kept.
+#
+# Runs on every ended conversation with at least one reply. Same model as the
+# chat (by decision). No temperature, as for the other calls to this model
+# (it doesn't take one).
+FACTCHECK_MODEL_NAME = MODEL_NAME
+FACTCHECK_MAX_TOKENS = 3000      # room for a long conversation's worth of rows
+
+# The editable half: the instructions, in prompts/factcheck.txt.
+FACTCHECK_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "factcheck.txt")
+
+# The fixed half: the reply format parse_fact_rows() relies on. In code, not
+# in factcheck.txt, for the same reason as SUBGRAPH_JSON_CONTRACT: rewording
+# the prompt must never be able to break the parser.
+#
+# Format only, on purpose: no "accurate / inaccurate", no null for "right".
+# Every citation simply comes with a comment. WHAT the comments should be
+# about is up to the instructions in factcheck.txt.
+FACTCHECK_JSON_CONTRACT = (
+    "Respond with JSON only (no prose, no code fences), exactly: "
+    '{"rows": [{"said": "<a citation from the conversation>", '
+    '"comment": "<your comment on it>"}]} '
+    "Every citation has a comment. "
+    'If there is nothing in the conversation to comment on, respond {"rows": []}.'
+)
+
+# What parse_fact_rows() trims off the ends of a citation. The page adds its
+# own quotation marks, so quotes the AI added would show up twice.
+CITATION_QUOTES = "\"\u201c\u201d"
 
 # --- The topic drawers (POST /api/drawer) -----------------------------------
 # A tiny job (name one topic in under three words), so a different, much
@@ -160,7 +206,7 @@ def call_model(model, messages, max_tokens, temperature=None, purpose="chat"):
     not "send the default".
 
     `purpose` only labels the log line, so the terminal says which feature
-    failed (chat, subgraph or drawer).
+    failed (chat, subgraph, factcheck or drawer).
 
     Raises RuntimeError if the server isn't set up (no API key) and
     ModelCallError if the call itself fails or comes back empty.
@@ -364,6 +410,77 @@ def parse_topics(reply):
 
 
 # ---------------------------------------------------------------------------
+# The AI comments ("fact check" in the code): conversation in, table rows out
+# ---------------------------------------------------------------------------
+
+def load_factcheck_prompt():
+    """prompts/factcheck.txt plus the fixed JSON contract, read fresh each time.
+
+    Same split as the map's prompt: you edit the instructions in the text
+    file (no restart needed); the format half stays in code.
+    """
+    try:
+        with open(FACTCHECK_PROMPT_PATH, "r", encoding="utf-8") as f:
+            instructions = f.read().strip()
+    except FileNotFoundError:
+        raise RuntimeError(
+            "Could not find prompts/factcheck.txt. The AI needs that file to "
+            "know how to comment on a conversation."
+        )
+    return instructions + "\n\n" + FACTCHECK_JSON_CONTRACT
+
+
+def parse_fact_rows(reply):
+    """Pull the table rows out of the AI's reply.
+
+    Returns [{"said": str, "comment": str}, ...] in the AI's order. Every
+    row has a comment: a citation without one is dropped (by decision --
+    a comment column with gaps would read like a silent verdict). An empty
+    list is a valid answer: the AI found nothing to comment on. Raises
+    ValueError when the reply isn't usable at all.
+
+    Same defensive reading as parse_topics(): take the text from the first
+    "{" to the last "}" (which survives code fences and a sentence before
+    the JSON), then check every row on its own and skip a malformed one
+    rather than throwing away the whole table.
+    """
+    start, end = reply.find("{"), reply.rfind("}")
+    if start == -1 or end < start:
+        raise ValueError("no JSON object in the reply")
+    data = json.loads(reply[start:end + 1])      # raises ValueError if invalid
+
+    raw_rows = data.get("rows") if isinstance(data, dict) else None
+    if not isinstance(raw_rows, list):
+        raise ValueError("the reply has no 'rows' list")
+
+    rows = []
+    for item in raw_rows:
+        if not isinstance(item, dict):
+            continue
+
+        said = item.get("said")
+        if not isinstance(said, str):
+            continue
+        said = said.strip().strip(CITATION_QUOTES).strip()
+        if not said:
+            continue
+
+        # The comment must be real text; anything else (missing, empty,
+        # null, a number...) drops the row.
+        comment = item.get("comment")
+        if not isinstance(comment, str) or not comment.strip():
+            continue
+
+        rows.append({"said": said, "comment": comment.strip()})
+
+    # Rows were sent but none of them was usable: that's a broken reply,
+    # not "nothing to comment on".
+    if raw_rows and not rows:
+        raise ValueError("the reply contained no usable rows")
+    return rows
+
+
+# ---------------------------------------------------------------------------
 # The topic drawers: one word in, one topic out
 # ---------------------------------------------------------------------------
 
@@ -411,12 +528,18 @@ def index():
     index.html receives `default_research_sites` and writes it into the page
     as JSON, which is how settings.py's list reaches settings.js.
 
+    `research_tools_enabled` decides whether the research tools are on the
+    page at all (see RESEARCH_TOOLS_ENABLED). The site list is passed either
+    way: it costs nothing, and it keeps this call the same whichever way
+    the switch is set -- the template just doesn't use it when it's off.
+
     This is the "door" the original version left open by using
     render_template rather than send_file -- a static file can't have
     server-side values injected into it.
     """
     return render_template(
         "index.html",
+        research_tools_enabled=RESEARCH_TOOLS_ENABLED,
         default_research_sites=DEFAULT_RESEARCH_SITES,
         # The drawers are drawn by Jinja straight from this list (a {% for %}
         # loop in index.html), so they are on the page before any JS runs.
@@ -549,6 +672,57 @@ def subgraph():
 
     # --- 5. Find them in the graph and measure the distances ---------------
     return jsonify(wiki_graph.build_subgraph(graph, topics))
+
+
+@app.route("/api/factcheck", methods=["POST"])
+def factcheck():
+    """Get an AI's comments on a finished conversation ("AI comments").
+
+        request  : {"messages": [...]}   the ended thread, same shape as /api/chat
+        response : {"rows": [{"said": str, "comment": str}]}
+                   or {"error": str}
+
+    Like the map, the AI reads the conversation as one transcript (see
+    transcript_of), so it analyses it instead of carrying it on as Noa.
+    """
+    # --- 1. Validate the conversation (same rules as the chat) -------------
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Request body must be JSON."}), 400
+    try:
+        messages = validate_messages(payload.get("messages"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    # --- 2. Ask the AI for its comments -------------------------------------
+    try:
+        system_prompt = load_factcheck_prompt()
+        reply = call_model(
+            FACTCHECK_MODEL_NAME,
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": transcript_of(messages)},
+            ],
+            FACTCHECK_MAX_TOKENS,
+            purpose="factcheck",
+        )
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 500
+    except ModelCallError as e:
+        return jsonify({"error": str(e)}), 502
+
+    # --- 3. Read the rows out of the reply --------------------------------
+    try:
+        rows = parse_fact_rows(reply)
+    except ValueError as e:
+        # Log the raw reply: if a prompt edit breaks the format (or the
+        # reply was cut off at FACTCHECK_MAX_TOKENS), this shows it.
+        print(f"[AI comments] Could not read the AI's rows ({e}). Reply was:\n{reply}")
+        return jsonify({
+            "error": "The AI's comments weren't in the expected format. Try again."
+        }), 502
+
+    return jsonify({"rows": rows})
 
 
 @app.route("/api/drawer", methods=["POST"])

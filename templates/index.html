@@ -13,7 +13,7 @@
   -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Domine:wght@700&family=Kalam:wght@400;700&family=Patrick+Hand&family=Permanent+Marker&family=Poppins:wght@500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Domine:wght@700&family=Kalam:wght@400;700&family=Patrick+Hand&family=Permanent+Marker&family=Poppins:wght@500;600&family=Reenie+Beanie&display=swap">
 
   <!--
     url_for('static', filename=...) is Flask's way of building the URL to a
@@ -24,14 +24,24 @@
     because it defines the colour variables and the shared "toy parts"
     (wood grain, ABC blocks, red plastic, the magnetic screen) that the
     feature stylesheets build on.
+
+    The research tools (tray + roulette, Settings, pinball) only come along
+    when RESEARCH_TOOLS_ENABLED is True in app.py. research.css must stay
+    right after style.css: besides the tray itself, it adds the tray's
+    column to the desk's grid, overriding style.css's full-width layout.
   -->
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% if research_tools_enabled %}
   <link rel="stylesheet" href="{{ url_for('static', filename='research.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='settings.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pinball.css') }}">
+  {% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='eraser.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='subgraph.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='factcheck.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cloud.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='drawers.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='stuck.css') }}">
 </head>
 <body>
 {#
@@ -39,6 +49,13 @@
   top, so the drawer loop below can call them.
 #}
 {% import "toys.html" as toys %}
+{#
+  The thought bubble's outline (Jinja macros, see templates/cloud.html):
+  defs() writes the shared outline once, here; each bubble below draws it
+  with shape().
+#}
+{% import "cloud.html" as cloud %}
+{{ cloud.defs() }}
 
   <!--
     The page's main heading. The drawers took the visible sign's place, so
@@ -49,16 +66,29 @@
 
   <!--
     The whole app is a wooden play desk seen from above, sitting on a rug
-    (the body's background). Inside the desk's rim, a CSS grid places four
+    (the body's background). Inside the desk's rim, a CSS grid places the
     pieces as if they were dropped into slots:
+
+        topic drawers
+        magnetic board (the chat)
+        "stuck?" note + doodle pad (the input)
+
+    With the research tools switched on, the tray runs down the left side
+    of all three (that grid is in research.css):
 
         tray   | topic drawers
         tray   | magnetic board (the chat)
-        tray   | doodle pad (the input)
+        tray   | "stuck?" note + doodle pad (the input)
   -->
   <div class="desk">
     <div class="desk-top">
 
+      {#
+        The research tools are switched off by default (RESEARCH_TOOLS_ENABLED
+        in app.py). Inside an {% if %} that's false, Jinja sends nothing to
+        the browser: no tray in the page, so nothing to hide with CSS.
+      #}
+      {% if research_tools_enabled %}
       <!--
         Research tray: a divided wooden storage bin.
 
@@ -99,6 +129,7 @@
         -->
         <button type="button" class="ball" id="settings-ball" aria-label="Open settings" title="Settings">&#x2699;&#xFE0E;</button>
       </nav>
+      {% endif %}
 
       <!--
         The topic drawers: a shelf of toy drawers, one per period of
@@ -154,33 +185,48 @@
         </div>
       </section>
 
-      <!-- The input: a small doodle pad, with the yellow stylus as Send. -->
-      <form id="chat-form" class="pad red-plastic">
-        <textarea
-          id="input"
-          class="magnet-screen"
-          rows="2"
-          placeholder="Type your message here..."
-          autofocus></textarea>
-        <button type="submit" id="send-button" class="stylus">
-          <span class="barrel">Send</span><span class="nib" aria-hidden="true"></span>
+      <!--
+        The bottom row: the "stuck?" sticky note on the desk, then the
+        doodle pad. The row takes the grid's "pad" slot and puts the two
+        side by side (style.css, .pad-row). The note is outside the <form>
+        on purpose: it has nothing to do with sending a message.
+      -->
+      <div class="pad-row">
+        <!-- A blue sticky note. stuck.js handles the click (nothing yet). -->
+        <button type="button" class="stuck-note" id="stuck-button">
+          <span class="stuck-paper">stuck?</span>
         </button>
-      </form>
+
+        <!-- The input: a small doodle pad, with the yellow stylus as Send. -->
+        <form id="chat-form" class="pad red-plastic">
+          <textarea
+            id="input"
+            class="magnet-screen"
+            rows="2"
+            placeholder="Type your message here..."
+            autofocus></textarea>
+          <button type="submit" id="send-button" class="stylus">
+            <span class="barrel">Send</span><span class="nib" aria-hidden="true"></span>
+          </button>
+        </form>
+      </div>
 
     </div>
   </div>
-
-  <!--
-    The paper note that pops up next to the tray when someone clicks a
-    closed compartment. research.js fills in the text and positions it.
-  -->
-  <div class="cheat-note" id="cheat-note" role="alert" hidden></div>
 
   <!--
     The overlays. All use the built-in <dialog> element: showModal()
     gives a dimmed backdrop, blocks the page behind, keeps keyboard focus
     inside, and closes on Esc -- all without extra code.
   -->
+
+  {# The research tools' note and overlays (see RESEARCH_TOOLS_ENABLED in app.py). #}
+  {% if research_tools_enabled %}
+  <!--
+    The paper note that pops up next to the tray when someone clicks a
+    closed compartment. research.js fills in the text and positions it.
+  -->
+  <div class="cheat-note" id="cheat-note" role="alert" hidden></div>
 
   <!-- Settings: a wooden busy board. Rows are drawn by settings.js. -->
   <dialog id="settings-dialog" class="busy-board" aria-labelledby="settings-title">
@@ -220,12 +266,73 @@
     <p id="roulette-result" aria-live="polite"></p>
     <button type="button" id="roulette-accept" hidden>Accept fate</button>
   </dialog>
+  {% endif %}
 
   <!--
-    The conversation map: a corkboard in a wooden frame. subgraph.js opens
-    it when a conversation with at least 3 of your messages is wiped.
-    The board shows one state at a time -- mapping / problem / map -- and
-    subgraph.js switches between them with the `hidden` attribute.
+    The AI comments: a plain paper card, opened (by review.js) when a
+    conversation with at least one message each from you and Noa is
+    wiped. An AI comments on what was said, with no right/wrong verdict.
+    (It started out as a fact check, so its ids, files and route still say
+    "factcheck".) Like the map below, it shows one state at a time --
+    reading / problem / table -- and factcheck.js switches between them
+    with the `hidden` attribute. Its foot leads to the map; the map's foot
+    leads back here.
+  -->
+  <dialog id="factcheck-dialog" aria-labelledby="factcheck-title">
+    <div class="fact-head">
+      <h2 id="factcheck-title">AI comments</h2>
+      <button type="button" class="knob-close" id="factcheck-close" aria-label="Close the AI comments">&#x2715;</button>
+    </div>
+
+    <div class="fact-sheet">
+      <!--
+        1. Waiting for the AI: three wavy lines of "writing" drawing
+           themselves (factcheck.css). pathLength="1" lets the CSS treat
+           each line as exactly 1 unit long, whatever its real length.
+      -->
+      <div class="fact-state" id="factcheck-loading" role="status" hidden>
+        <svg class="pen-squiggles" viewBox="0 0 120 52" aria-hidden="true">
+          <path pathLength="1" d="M10 12 q5 -6 10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0"/>
+          <path pathLength="1" d="M10 26 q5 -6 10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0"/>
+          <path pathLength="1" d="M10 40 q5 -6 10 0 t10 0 t10 0 t10 0 t10 0 t10 0"/>
+        </svg>
+        <p>Reading the conversation&hellip;</p>
+      </div>
+
+      <!-- 2. Something went wrong. -->
+      <div class="fact-state" id="factcheck-problem" role="alert" hidden>
+        <p class="fact-problem" id="factcheck-problem-text"></p>
+        <button type="button" class="block-button" id="factcheck-retry">Try again</button>
+      </div>
+
+      <!-- 3. The table. Rows are added by factcheck.js. -->
+      <div class="fact-scroll" id="factcheck-result" hidden>
+        <table class="fact-table">
+          <thead>
+            <tr><th scope="col">What was said</th><th scope="col">Comments from an AI</th></tr>
+          </thead>
+          <tbody id="factcheck-rows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="fact-foot">
+      <!--
+        Why the map button is disabled, when it is. The text comes from
+        review.js, which owns the rule ("at least 3 of your messages").
+      -->
+      <p class="fact-note" id="factcheck-map-note" hidden></p>
+      <button type="button" class="block-button" id="factcheck-to-map">See the map &rarr;</button>
+    </div>
+  </dialog>
+
+  <!--
+    The conversation map: a corkboard in a wooden frame. Its data is
+    fetched in the background while you read the fact check, and the
+    window opens from the fact check's "See the map" button (review.js
+    runs both). The board shows one state at a time -- mapping / problem /
+    map -- and subgraph.js switches between them with the `hidden`
+    attribute.
   -->
   <dialog id="subgraph-dialog" aria-labelledby="subgraph-title">
     <div class="cork-head">
@@ -253,10 +360,39 @@
     </div>
 
     <div class="cork-footer" id="subgraph-footer" hidden>
-      <p class="cork-legend" id="subgraph-legend">Bigger note = more of the conversation. Thicker string = fewer Wikipedia links apart.</p>
+      <p class="cork-legend" id="subgraph-legend">Bigger note = more of the conversation. Hover a note to see its strings: thicker string = fewer Wikipedia links apart.</p>
       <div class="unmatched" id="subgraph-unmatched" hidden>
         <span>Also discussed, not in the dataset:</span>
         <ul id="subgraph-unmatched-list"></ul>
+      </div>
+    </div>
+
+    <!-- Always shown: the way back to the AI comments (review.js switches). -->
+    <div class="cork-nav">
+      <button type="button" class="block-button" id="subgraph-back">&larr; Back to the comments</button>
+    </div>
+  </dialog>
+
+  <!--
+    The map's question: clicking a topic on the map (its note, pin or name
+    tag) asks "Do you want to talk about X with Noa?" in the same thought
+    bubble the drawers use (class="cloud-dialog": cloud.css, cloud.js,
+    cloud.shape()). subgraph.js opens it and fills in the topic.
+
+    It opens ON TOP of the map's window, which stays open underneath:
+    "No", a click outside and Esc close only the bubble, back to the map.
+    "Yes!" is reported to review.js ("map-talk-about"), which ends the
+    review and puts the topic into the doodle pad.
+  -->
+  <dialog id="map-question" class="cloud-dialog" aria-labelledby="map-question-text">
+    <div class="cloud">
+      {{ cloud.shape() }}
+      <div class="cloud-body">
+        <p class="cloud-question" id="map-question-text">Do you want to talk about <strong id="map-question-topic"></strong> with Noa?</p>
+        <div class="cloud-answers">
+          <button type="button" class="pencil-button" id="map-question-no">No</button>
+          <button type="button" class="pencil-button" id="map-question-yes">Yes!</button>
+        </div>
       </div>
     </div>
   </dialog>
@@ -267,19 +403,15 @@
     has no close button: clicking outside the bubble (or Esc) closes it.
     The bubble shows one state at a time, chosen by data-state:
     thinking / topic / error.
+
+    class="cloud-dialog" makes it one of the shared thought bubbles: its
+    look comes from cloud.css, its opening/trail/outside-click behaviour
+    from cloud.js, and its outline from cloud.shape().
   -->
-  <dialog id="topic-cloud" aria-labelledby="cloud-topic" aria-describedby="cloud-status">
+  <dialog id="topic-cloud" class="cloud-dialog" aria-labelledby="cloud-topic" aria-describedby="cloud-status">
     <div class="cloud" data-state="thinking">
-      <!--
-        The bubble's outline: one path of 13 scalloped bumps, defined once
-        and drawn twice with <use> -- a black copy nudged down-left behind
-        a white copy with a black outline (see drawers.css).
-      -->
-      <svg class="cloud-shape" viewBox="0 0 640 400" aria-hidden="true">
-        <defs><path id="cloud-outline" d="M317.5,54.0 A82.2,82.2 0 0 1 444.5,71.5 A73.7,73.7 0 0 1 547.5,127.5 A35.5,35.5 0 0 1 579.9,181.4 A47.5,47.5 0 0 1 564.8,252.0 A62.4,62.4 0 0 1 490.3,311.0 A60.0,60.0 0 0 1 398.6,339.3 A88.2,88.2 0 0 1 256.7,341.7 A69.5,69.5 0 0 1 141.2,306.7 A53.4,53.4 0 0 1 70.0,243.7 A31.2,31.2 0 0 1 58.2,194.2 A46.9,46.9 0 0 1 98.7,121.8 A53.7,53.7 0 0 1 179.7,76.7 A81.6,81.6 0 0 1 317.5,54.0 Z"/></defs>
-        <use href="#cloud-outline" class="cloud-back" transform="translate(-7 7)"/>
-        <use href="#cloud-outline" class="cloud-front"/>
-      </svg>
+      <!-- The bubble's outline (templates/cloud.html). -->
+      {{ cloud.shape() }}
 
       <div class="cloud-body">
         <div class="cloud-dots" data-show="thinking" role="status" id="cloud-status" aria-label="Thinking of a topic"><span></span><span></span><span></span></div>
@@ -311,10 +443,11 @@
       </div>
     </div>
 
-    <!-- The trail of little bubbles back to the drawer; drawers.js fills it. -->
-    <div id="cloud-trail" aria-hidden="true"></div>
+    <!-- The trail of little bubbles back to the drawer; cloud.js fills it. -->
+    <div class="cloud-trail" aria-hidden="true"></div>
   </dialog>
 
+  {% if research_tools_enabled %}
   <!--
     The default research sites from settings.py, handed over by Flask.
     type="application/json" makes it inert data the browser never runs;
@@ -322,21 +455,34 @@
     can't break out of this tag.
   -->
   <script id="default-settings" type="application/json">{{ default_research_sites | tojson }}</script>
+  {% endif %}
 
   <!--
     Loaded at the end of <body> so the elements above already exist by the
     time each script runs. Classic scripts share one global scope and run
     in this order, which matters:
       - callModel.js defines `callModel()`, the one way the page asks the
-        AI for anything; chat.js, drawers.js and subgraph.js all use it,
+        AI for anything; chat.js, drawers.js, subgraph.js and
+        factcheck.js all use it,
         so it comes first.
       - settings.js creates `appSettings` and `openSettings()`, which
-        research.js and pinball.js use, so it comes before them.
+        research.js and pinball.js use, so it comes before them. All three
+        are only loaded with the research tools switched on; nothing else
+        uses them, so the rest of the page works the same without them.
       - chat.js and eraser.js only talk through the "endConvo" event, so
         their order doesn't matter. The same goes for chat.js and
-        subgraph.js ("conversation-saved").
-      - drawers.js only needs callModel.js before it. It talks to the chat
-        through the doodle pad itself (#input), not through chat.js.
+        review.js ("conversation-saved").
+      - cloud.js gives every thought bubble (class="cloud-dialog") its
+        behaviour: openCloud(), the trail, closing on an outside click. It
+        comes before drawers.js and subgraph.js, which call openCloud().
+      - drawers.js needs callModel.js, chat.js (startTopicChat, which fills
+        the doodle pad) and cloud.js before it.
+      - stuck.js (the "stuck?" note) doesn't do anything yet; it comes
+        after callModel.js in case its feature ever asks the AI.
+      - review.js comes last: it runs the review after a conversation
+        ends, calling functions from factcheck.js and subgraph.js (which
+        never call it, or each other: they only fire events). It also
+        calls startTopicChat() when "Yes!" is picked in the map's question.
       - D3 (the graph-drawing library) must come before subgraph.js, which
         uses its global `d3`. It is loaded from the jsDelivr CDN at an
         exact version (7.9.0), so an update to D3 can never change the map
@@ -346,12 +492,18 @@
   -->
   <script src="{{ url_for('static', filename='callModel.js') }}"></script>
   <script src="{{ url_for('static', filename='chat.js') }}"></script>
+  {% if research_tools_enabled %}
   <script src="{{ url_for('static', filename='settings.js') }}"></script>
   <script src="{{ url_for('static', filename='research.js') }}"></script>
   <script src="{{ url_for('static', filename='pinball.js') }}"></script>
+  {% endif %}
   <script src="{{ url_for('static', filename='eraser.js') }}"></script>
+  <script src="{{ url_for('static', filename='cloud.js') }}"></script>
   <script src="{{ url_for('static', filename='drawers.js') }}"></script>
+  <script src="{{ url_for('static', filename='stuck.js') }}"></script>
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
   <script src="{{ url_for('static', filename='subgraph.js') }}"></script>
+  <script src="{{ url_for('static', filename='factcheck.js') }}"></script>
+  <script src="{{ url_for('static', filename='review.js') }}"></script>
 </body>
 </html>

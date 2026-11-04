@@ -1,6 +1,7 @@
 /*
   drawers.css -- the shelf of topic drawers along the top of the desk, and
-  the comic thought bubble a drawer opens. The behaviour is in drawers.js;
+  what's inside the thought bubble a drawer opens (the bubble itself is
+  in cloud.css, shared with the map). The behaviour is in drawers.js;
   the drawers themselves are written by index.html from settings.py, and
   their toys come from templates/toys.html.
 
@@ -13,7 +14,8 @@
     2. One drawer: hole, toys, front, beadboard panel, handle
     3. The tape label
     4. Opening (hover, keyboard focus, and while its bubble is up)
-    5. The thought bubble: shape, trail, states, contents
+    5. What's inside the thought bubble: states, topic, buttons
+       (the bubble itself is shared with the map: cloud.css)
 */
 
 /* ======================================================================
@@ -187,88 +189,15 @@
 }
 
 /* ======================================================================
-   5. The thought bubble (what openTopicDrawer shows)
+   5. What's inside the thought bubble (what openTopicDrawer shows)
    ====================================================================== */
-
 /*
-  A <dialog> with no box of its own: everything you see is the cloud
-  inside it. showModal() still gives it the dimmed backdrop, Esc to
-  close, and keeps keyboard focus inside.
+  The bubble itself (its dialog, the cloud drawing, the trail) is shared
+  with the map's question, so it lives in cloud.css. This section is only
+  the drawers' contents: the three states, the topic, the chat button and
+  the dice.
 */
-#topic-cloud {
-  --cloud: #ffffff;
-  --cloud-line: #1d1d1d;         /* the comic-book outline */
 
-  overflow: visible;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--ink);
-}
-#topic-cloud::backdrop { background: rgba(40,25,10,.38); }
-
-/*
-  The cloud is a drawing (an SVG path of 13 scalloped bumps, defined once
-  in index.html) with the content laid over its middle. The path is used
-  twice: once in black, nudged down and to the left, then in white with a
-  black outline on top -- which gives the thick, slightly 3-D cartoon
-  outline of a comic thought bubble. A fixed aspect ratio keeps the bumps
-  round at any size.
-*/
-.cloud {
-  position: relative;
-  width: min(640px, calc(100vw - 80px));
-  aspect-ratio: 640 / 400;
-  filter: drop-shadow(0 14px 18px rgba(40,25,10,.3));
-  animation: cloud-in .35s cubic-bezier(.3, 1.4, .5, 1);
-}
-.cloud-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-
-/*
-  Clicks: only the painted cloud and the buttons inside it should catch
-  them. Everything else in the cloud's rectangular box (the transparent
-  corners around the bumps) lets clicks fall through to the <dialog>
-  underneath, which drawers.js treats as "clicked outside": close.
-  pointer-events is inherited, so it's switched off on the whole cloud and
-  back on for the parts that should react.
-*/
-.cloud { pointer-events: none; }
-.cloud-back, .cloud-front { pointer-events: visiblePainted; }   /* only where the drawing is painted */
-.cloud-body button { pointer-events: auto; }
-/* The two <use> copies. The path itself sets no colours, so these reach it. */
-.cloud-back  { fill: var(--cloud-line); }
-.cloud-front { fill: var(--cloud); stroke: var(--cloud-line); stroke-width: 4.5; stroke-linejoin: round; }
-
-/* The safe area inside the bumps, where the content goes. */
-.cloud-body {
-  position: absolute; inset: 22% 17% 20%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  text-align: center;
-}
-
-@keyframes cloud-in {
-  from { opacity: 0; transform: scale(.6); }
-  to   { opacity: 1; transform: scale(1); }
-}
-
-/*
-  The trail: a line of small bubbles from the clicked drawer to the
-  cloud, growing as they near it, like a thought rising out of the
-  drawer. drawers.js decides how many (more for a longer way) and where
-  they go (position: fixed, in window coordinates), and staggers their
-  entrance so the trail "travels" from the drawer to the cloud.
-*/
-.trail {
-  position: fixed;
-  width: calc(var(--s) * 1.3); height: var(--s);
-  margin: calc(var(--s) / -2) 0 0 calc(var(--s) * -.65);   /* centre it on its point */
-  border-radius: 50%;
-  background: var(--cloud);
-  border: 3px solid var(--cloud-line);
-  box-shadow: -3px 3px 0 var(--cloud-line);
-  animation: trail-in .22s ease-out backwards;
-}
-@keyframes trail-in { from { opacity: 0; transform: scale(.2); } }
 
 /* The three states: data-state on the cloud picks what shows. */
 .cloud [data-show] { display: none; }
@@ -360,5 +289,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cloud, .trail, .cloud-dots span, .cloud-dice.rolling .die { animation: none; }
+  .cloud-dots span, .cloud-dice.rolling .die { animation: none; }
 }
