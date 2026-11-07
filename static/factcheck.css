@@ -159,8 +159,10 @@
 /* The comments column: every comment in the same purple ink. */
 .fact-comment { color: var(--comment-ink); }
 
-/* When Noa found nothing to check: one quiet line across both columns. */
+/* When the AI had no comments: one quiet line across both columns... */
 .fact-empty { color: var(--ink-soft); text-align: center; }
+/* ...and, under the rows, when the AI ran out of room before the end. */
+.fact-cutoff { color: var(--ink-soft); text-align: center; font-size: 18px; }
 
 /* ---------- The foot: the way to the map ---------- */
 

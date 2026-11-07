@@ -77,16 +77,10 @@ function showFactProblem(message) {
  * Everything goes in with textContent -- the citations are the AI's text,
  * and the AI's text is never trusted as HTML.
  */
-function renderFactRows(rows) {
+function renderFactRows(rows, { complete = true } = {}) {
   if (rows.length === 0) {
     // Valid answer: the AI found nothing to comment on.
-    const row = document.createElement("tr");
-    const cell = document.createElement("td");
-    cell.colSpan = 2;                         // one line across both columns
-    cell.className = "fact-empty";
-    cell.textContent = "The AI had no comments on this conversation.";
-    row.append(cell);
-    factRows.replaceChildren(row);
+    factRows.replaceChildren(noteRow("fact-empty", "The AI had no comments on this conversation."));
     return;
   }
 
@@ -106,6 +100,23 @@ function renderFactRows(rows) {
     row.append(said, comment);
     return row;
   }));
+
+  // The AI ran out of room part-way (the server could only read the rows
+  // before that point): say so, so a missing end doesn't look deliberate.
+  if (!complete) {
+    factRows.append(noteRow("fact-cutoff", "The AI ran out of room here, so the end of the conversation has no comments."));
+  }
+}
+
+/** A one-line row across both columns, for a short note in the table. */
+function noteRow(className, text) {
+  const row = document.createElement("tr");
+  const cell = document.createElement("td");
+  cell.colSpan = 2;                           // one line across both columns
+  cell.className = className;
+  cell.textContent = text;
+  row.append(cell);
+  return row;
 }
 
 // ---------------------------------------------------------------------------
@@ -167,7 +178,9 @@ async function requestFactCheck() {
     if (controller !== factController) return;      // replaced by a newer request
 
     lastFactCheck = data.rows;
-    renderFactRows(data.rows);
+    // `complete` is false when the AI's reply was cut off (app.py,
+    // parse_fact_rows); `!== false` treats a missing field as complete.
+    renderFactRows(data.rows, { complete: data.complete !== false });
     showFactState("table");
 
   } catch (error) {

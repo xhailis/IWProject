@@ -114,7 +114,12 @@ SUBGRAPH_JSON_CONTRACT = (
 # chat (by decision). No temperature, as for the other calls to this model
 # (it doesn't take one).
 FACTCHECK_MODEL_NAME = MODEL_NAME
-FACTCHECK_MAX_TOKENS = 3000      # room for a long conversation's worth of rows
+# Room for a long conversation's worth of rows. It was 3000, and long
+# conversations ran out of room mid-JSON (the reply was cut off, so it
+# couldn't be parsed). Only the tokens actually written are paid for, so a
+# high ceiling costs nothing on short conversations. If a reply still hits
+# it, parse_fact_rows() keeps every row that arrived complete.
+FACTCHECK_MAX_TOKENS = 8000
 
 # The editable half: the instructions, in prompts/factcheck.txt.
 FACTCHECK_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "factcheck.txt")
@@ -222,7 +227,8 @@ def call_model(model, messages, max_tokens, temperature=None, purpose="chat"):
         # Portkey mirrors the OpenAI SDK's method signature, so this is the
         # same call the AzureOpenAI version made.
         response = client.chat.completions.create(**request_args)
-        reply = response.choices[0].message.content
+        choice = response.choices[0]
+        reply = choice.message.content
     except Exception as e:
         # A broad except is normally a smell, but here it is the point: any
         # failure from the network or the gateway (timeout, bad key, rate
@@ -245,6 +251,14 @@ def call_model(model, messages, max_tokens, temperature=None, purpose="chat"):
     if not reply:
         print(f"[AI Sandbox error, {purpose}] model={model} returned an empty reply")
         raise ModelCallError("The AI returned an empty response.")
+
+    # finish_reason "length" means the model hadn't finished: it ran into
+    # max_tokens and the reply was cut off mid-sentence (or mid-JSON). Not an
+    # error by itself -- the caller still gets the text -- but worth a line in
+    # the terminal, because it's the usual reason a structured reply breaks.
+    # getattr: in case a gateway ever leaves the field out.
+    if getattr(choice, "finish_reason", None) == "length":
+        print(f"[AI Sandbox, {purpose}] model={model}: reply cut off at max_tokens={max_tokens}")
 
     return reply
 
@@ -430,24 +444,68 @@ def load_factcheck_prompt():
     return instructions + "\n\n" + FACTCHECK_JSON_CONTRACT
 
 
+def complete_objects(text, start):
+    """Every JSON object that arrived COMPLETE in a list cut off part-way.
+
+    For a reply like  {"rows": [{...}, {...}, {"said": "Caesar was th
+    (the model ran out of max_tokens), json.loads gives up on the whole
+    thing. This walks the list instead: from the first "[" after `start`,
+    it reads one object at a time with raw_decode, which parses a single
+    JSON value starting at a position and says where it ended, and stops
+    at the first object that's broken -- the cut-off one.
+    """
+    decoder = json.JSONDecoder(strict=False)
+    objects = []
+    position = text.find("[", start)
+    while position != -1:
+        position = text.find("{", position)     # the next object's opening brace
+        if position == -1:
+            break
+        try:
+            obj, position = decoder.raw_decode(text, position)
+        except json.JSONDecodeError:
+            break                               # the cut-off one: stop here
+        objects.append(obj)
+    return objects
+
+
 def parse_fact_rows(reply):
     """Pull the table rows out of the AI's reply.
 
-    Returns [{"said": str, "comment": str}, ...] in the AI's order. Every
-    row has a comment: a citation without one is dropped (by decision --
-    a comment column with gaps would read like a silent verdict). An empty
-    list is a valid answer: the AI found nothing to comment on. Raises
-    ValueError when the reply isn't usable at all.
+    Returns (rows, complete):
+      rows     : [{"said": str, "comment": str}, ...] in the AI's order.
+                 Every row has a comment: a citation without one is dropped
+                 (by decision -- a comment column with gaps would read like
+                 a silent verdict). An empty list is a valid answer: the AI
+                 found nothing to comment on.
+      complete : False if the reply was cut off part-way and these are only
+                 the rows that arrived whole (see complete_objects).
+    Raises ValueError when nothing usable can be read at all.
 
-    Same defensive reading as parse_topics(): take the text from the first
-    "{" to the last "}" (which survives code fences and a sentence before
-    the JSON), then check every row on its own and skip a malformed one
-    rather than throwing away the whole table.
+    Forgiving on purpose, because a model's "JSON only" isn't always:
+      - it starts at the first "{", so a sentence or a ```json fence before
+        the JSON doesn't matter;
+      - raw_decode reads exactly one JSON value and ignores what follows, so
+        a remark after the JSON doesn't matter either (even one with braces);
+      - strict=False lets a raw line break inside a string through, which
+        the strict JSON rules reject;
+      - a reply cut off at max_tokens still gives every complete row;
+      - each row is checked on its own; a malformed one is skipped.
     """
-    start, end = reply.find("{"), reply.rfind("}")
-    if start == -1 or end < start:
+    start = reply.find("{")
+    if start == -1:
         raise ValueError("no JSON object in the reply")
-    data = json.loads(reply[start:end + 1])      # raises ValueError if invalid
+
+    decoder = json.JSONDecoder(strict=False)
+    try:
+        data, _ = decoder.raw_decode(reply, start)
+        complete = True
+    except json.JSONDecodeError:
+        # Usually: the reply was cut off. Keep the rows that made it.
+        data = {"rows": complete_objects(reply, start)}
+        complete = False
+        if not data["rows"]:
+            raise ValueError("the JSON is broken before the first complete row")
 
     raw_rows = data.get("rows") if isinstance(data, dict) else None
     if not isinstance(raw_rows, list):
@@ -458,7 +516,10 @@ def parse_fact_rows(reply):
         if not isinstance(item, dict):
             continue
 
-        said = item.get("said")
+        # "said" is the field the format line asks for; "citation" and
+        # "quote" are accepted too, because the instructions talk about
+        # "citations" and a model sometimes names the field after that.
+        said = next((item[key] for key in ("said", "citation", "quote") if key in item), None)
         if not isinstance(said, str):
             continue
         said = said.strip().strip(CITATION_QUOTES).strip()
@@ -477,7 +538,7 @@ def parse_fact_rows(reply):
     # not "nothing to comment on".
     if raw_rows and not rows:
         raise ValueError("the reply contained no usable rows")
-    return rows
+    return rows, complete
 
 
 # ---------------------------------------------------------------------------
@@ -679,8 +740,10 @@ def factcheck():
     """Get an AI's comments on a finished conversation ("AI comments").
 
         request  : {"messages": [...]}   the ended thread, same shape as /api/chat
-        response : {"rows": [{"said": str, "comment": str}]}
+        response : {"rows": [{"said": str, "comment": str}], "complete": bool}
                    or {"error": str}
+                   complete is False when the AI ran out of room and only
+                   the rows before that point could be read.
 
     Like the map, the AI reads the conversation as one transcript (see
     transcript_of), so it analyses it instead of carrying it on as Noa.
@@ -713,7 +776,7 @@ def factcheck():
 
     # --- 3. Read the rows out of the reply --------------------------------
     try:
-        rows = parse_fact_rows(reply)
+        rows, complete = parse_fact_rows(reply)
     except ValueError as e:
         # Log the raw reply: if a prompt edit breaks the format (or the
         # reply was cut off at FACTCHECK_MAX_TOKENS), this shows it.
@@ -722,7 +785,9 @@ def factcheck():
             "error": "The AI's comments weren't in the expected format. Try again."
         }), 502
 
-    return jsonify({"rows": rows})
+    if not complete:
+        print(f"[AI comments] The reply was cut off; showing the {len(rows)} complete row(s).")
+    return jsonify({"rows": rows, "complete": complete})
 
 
 @app.route("/api/drawer", methods=["POST"])
