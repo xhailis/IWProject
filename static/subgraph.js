@@ -799,7 +799,7 @@ function drawMap(data) {
 
   // A one-sentence description for screen readers.
   svg.attr("aria-label",
-    `Map of the conversation around ${centreTitle}: ` +
+    `Map of our conversation around ${centreTitle}: ` +
     nodes.map((d) => `${d.id} ${formatShare(d.value)}`).join(", "));
 }
 

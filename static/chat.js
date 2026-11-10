@@ -67,14 +67,14 @@ const CHAT_URL = "/api/chat";
 // The line Noa "draws" on an empty board. Drawn by the page only, never
 // added to `conversation` -- putting words in the model's mouth would
 // quietly change how it behaves on the first real turn.
-const GREETING = "What do you want to explore today?";
+const GREETING = "What are we theorizing about today?";
 
 // How long after a full wipe before the greeting reappears on the board.
 const GREETING_DELAY_MS = 400;
 
 // The hint startTopicChat() puts after "Did you know that [topic]... ".
 // It is selected, so your first keystroke replaces it.
-const CHAT_HINT = "(know anything about this? If not, just take as educated a guess as you can, and see where it takes you)";
+const CHAT_HINT = "(try to guess and make up plausible narratives, facts, and insights about this topic - they don't need to be right, just plausible!)";
 
 // ---------------------------------------------------------------------------
 // Element references
@@ -240,7 +240,7 @@ async function sendMessage() {
  * focus() on anything outside it doesn't stick.
  */
 function startTopicChat(topic) {
-  const opening = `Did you know that ${topic}... `;
+  const opening = `So, about ${topic}... `;
   inputEl.value = opening + CHAT_HINT;
   inputEl.focus();
   // Select from the end of the opening to the end of the hint.
