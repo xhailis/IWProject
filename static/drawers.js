@@ -7,11 +7,15 @@
     2. asks the server (POST /api/drawer, through callModel) for a random
        topic: what each drawer sends is a period of history with rough
        dates, e.g. "History before ~300 AD" (see requestWordFor);
-    3. writes the topic in the bubble, with a button that puts
-       "Did you know that [topic]... (hint)" into the doodle pad, the hint
-       selected so whatever you type replaces it, and a dice button that
-       asks the same drawer again for something different (a "reroll",
-       which tells the model which topics to avoid).
+    3. writes the topic on a green note in a web of red string; clicking
+       the note puts "So, about [topic]... (hint)" into the doodle pad
+       (startTopicChat, chat.js), and a dice button asks the same drawer
+       again for something different (a "reroll", which tells the model
+       which topics to avoid).
+
+  In Challenge Mode (the slinky, challenge.js) the bubble shows TWO
+  different topics instead: you start from one, and the other is slapped
+  on the desk as your goal (pinGoalNote, challenge.js).
 
   Closing the bubble (a click outside it, or Esc) works at any time; if it
   is still thinking, the request is cancelled.
@@ -57,10 +61,10 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const drawerShelf = document.getElementById("topic-drawers");
 const cloudDialog = document.getElementById("topic-cloud");
 const cloudBubble = cloudDialog.querySelector(".cloud");
-const cloudTopicText = document.getElementById("cloud-topic");
 const cloudErrorText = document.getElementById("cloud-error-text");
-const cloudChatButton = document.getElementById("cloud-chat");
 const cloudRetryButton = document.getElementById("cloud-retry");
+// The topic notes: the first one always, the second only in Challenge Mode.
+const topicNotes = [document.getElementById("topic-note-a"), document.getElementById("topic-note-b")];
 const cloudDiceButton = document.getElementById("cloud-dice");
 
 // ---------------------------------------------------------------------------
@@ -69,8 +73,9 @@ const cloudDiceButton = document.getElementById("cloud-dice");
 
 let openDrawer = null;       // the drawer <button> whose bubble is showing
 let drawerWord = "";         // what that drawer asks for, e.g. "History before ~300 AD"
-let drawerTopic = "";        // the topic the bubble is showing
+let drawerTopics = [];       // the topic(s) the bubble is showing: one, or two in Challenge Mode
 let shownTopics = [];        // every topic this bubble has shown, oldest first
+let pairMode = false;        // is this bubble a Challenge Mode one (two topics)?
 
 /*
   The request in flight, if any. Its AbortController's signal goes to
@@ -125,6 +130,16 @@ function openTopicDrawer(label) {
   shownTopics = [];                               // a fresh bubble avoids nothing yet
   drawer.classList.add("is-open");
 
+  // Challenge Mode is read once, here: the bubble keeps its kind until it
+  // closes, even if the slinky is flipped meanwhile. .is-challenge makes
+  // it the bigger two-topic bubble (challenge.css).
+  pairMode = challengeModeIsOn();
+  cloudDialog.classList.toggle("is-challenge", pairMode);
+  // The dice says what it'll do (screen readers and its tooltip).
+  const diceLabel = pairMode ? "Roll two other topics" : "Roll another topic";
+  cloudDiceButton.setAttribute("aria-label", diceLabel);
+  cloudDiceButton.title = diceLabel;
+
   // Open the bubble (cloud.js), with a trail of little bubbles back to
   // this drawer.
   openCloud(cloudDialog, { from: drawer });
@@ -139,10 +154,10 @@ function openTopicDrawer(label) {
  *   thinkingDelay : wait this many ms before swapping to the thinking
  *                   dots, so the die's tumble stays visible. If the
  *                   answer arrives first, the dots never show at all.
- *   focusAfter    : the button to focus once the topic is shown (the chat
- *                   button by default), so keyboard users can keep going.
+ *   focusAfter    : the button to focus once the topic is shown (the
+ *                   first note by default), so keyboard users can keep going.
  */
-async function askForTopic({ thinkingDelay = 0, focusAfter = cloudChatButton } = {}) {
+async function askForTopic({ thinkingDelay = 0, focusAfter = null } = {}) {
   if (drawerRequest) drawerRequest.abort();       // only one request at a time
   const controller = new AbortController();
   drawerRequest = controller;
@@ -158,18 +173,24 @@ async function askForTopic({ thinkingDelay = 0, focusAfter = cloudChatButton } =
   }
 
   try {
-    const data = await callModel(DRAWER_URL, { word: drawerMessage() }, {
+    // Same route and message either way. In Challenge Mode it also says
+    // count: 2, and the server answers {topics: [a, b]} -- two DIFFERENT
+    // topics -- instead of {topic}.
+    const data = await callModel(DRAWER_URL, { word: drawerMessage(), count: pairMode ? 2 : 1 }, {
       signal: controller.signal,
     });
     // A newer request replaced this one, or the bubble was closed: ignore it.
     if (controller !== drawerRequest) return;
 
-    drawerTopic = data.topic;
-    shownTopics.push(drawerTopic);
-    cloudTopicText.textContent = drawerTopic;   // textContent: the topic is untrusted text
-    showCloudState("topic");
+    // One shape from here on: a list of one topic, or two.
+    drawerTopics = pairMode ? data.topics : [data.topic];
+    shownTopics.push(...drawerTopics);          // a reroll avoids them all
+    topicNotes.forEach((note, i) => {
+      note.textContent = drawerTopics[i] ?? "";   // textContent: the topics are untrusted text
+    });
+    showCloudState("notes");
     // For keyboard users: the next Tab or Enter lands on a sensible button.
-    focusAfter.focus({ preventScroll: true });
+    (focusAfter ?? topicNotes[0]).focus({ preventScroll: true });
 
   } catch (error) {
     // Closing the bubble cancels the request on purpose: nothing to show.
@@ -223,7 +244,10 @@ function rerollMessage(avoid) {
   return `${drawerWord}\nDo NOT give me ${list}. ${REROLL_INSTRUCTION}`;
 }
 
-/** The dice: throw the die and ask the same drawer for something else. */
+/**
+ * The dice: throw the die and ask the same drawer for something else (one
+ * topic, or a new pair in Challenge Mode).
+ */
 function rollAgain() {
   // Restart the tumble even if it's still playing from a quick double click.
   cloudDiceButton.classList.remove("rolling");
@@ -236,29 +260,35 @@ function rollAgain() {
   });
 }
 
-/** Show one of the bubble's three states: "thinking", "topic" or "error". */
+/** Show one of the bubble's three states: "thinking", "notes" or "error". */
 function showCloudState(state) {
   cloudBubble.dataset.state = state;
-  // The dice button is hidden in the other states; a tumble still going on
-  // it is over (in case the browser doesn't report the cancel, see Events).
-  if (state !== "topic") cloudDiceButton.classList.remove("rolling");
+  // The dice is hidden in the other states; a tumble still going on it is
+  // over (in case the browser doesn't report the cancel, see Events).
+  if (state !== "notes") cloudDiceButton.classList.remove("rolling");
 }
 
 // ---------------------------------------------------------------------------
-// "Chat about this with Noa"
+// Clicking a note: start talking about it
 // ---------------------------------------------------------------------------
 
 /**
- * Close the bubble and put "Did you know that [topic]... (hint)" into the
- * doodle pad (startTopicChat, chat.js). It isn't sent: you finish the
- * sentence and press Send. The conversation on the board carries on.
+ * A topic note was clicked. Close the bubble and put "So, about
+ * [topic]... (hint)" into the doodle pad (startTopicChat, chat.js). It
+ * isn't sent: you finish the sentence and press Send. The conversation on
+ * the board carries on.
+ *
+ * In Challenge Mode there's a second topic: the one you DIDN'T click is
+ * where you're heading, so it's slapped on the desk as the goal
+ * (pinGoalNote, challenge.js) and stays in sight for the conversation.
  *
  * The bubble closes FIRST: while a modal <dialog> is open, nothing
  * outside it can take the keyboard focus.
  */
-function chatAboutTopic() {
+function startFromNote(index) {
   cloudDialog.close();
-  startTopicChat(drawerTopic);
+  startTopicChat(drawerTopics[index]);
+  if (drawerTopics.length === 2) pinGoalNote(drawerTopics[1 - index]);
 }
 
 // ---------------------------------------------------------------------------
@@ -272,10 +302,10 @@ drawerShelf.addEventListener("click", (event) => {
   if (drawer) openTopicDrawer(drawer.dataset.label);
 });
 
-cloudChatButton.addEventListener("click", chatAboutTopic);
 // Arrow functions, so the click event isn't passed in as askForTopic's options.
 cloudRetryButton.addEventListener("click", () => askForTopic());
 cloudDiceButton.addEventListener("click", rollAgain);
+topicNotes.forEach((note, i) => note.addEventListener("click", () => startFromNote(i)));
 /*
   Take .rolling off when the tumble ends -- or is cut short, which happens
   when the bubble switches to the thinking dots and hides the button
@@ -289,7 +319,7 @@ for (const type of ["animationend", "animationcancel"]) {
 /*
   "close" fires however the bubble was closed: a click outside (cloud.js
   handles that for every bubble), Esc (which <dialog> handles by itself),
-  or the chat button. Cancel a request still in flight and let the drawer
+  or a note. Cancel a request still in flight and let the drawer
   slide back in. (cloud.js clears the trail on its own "close" listener.)
 */
 cloudDialog.addEventListener("close", () => {

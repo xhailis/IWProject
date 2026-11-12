@@ -1,0 +1,154 @@
+/*
+  challenge.css -- Challenge Mode: the slinky toggle right of the drawers,
+  what the drawers' bubble adds in Challenge Mode, and the slapdash "goal"
+  note you can drag around.
+
+  Builds on style.css (colours, fonts, wood grain) and drawers.css (the
+  bubble's notes, web and dice). The behaviour is in challenge.js (toggle,
+  goal note) and drawers.js (one topic or two).
+*/
+
+/* ======================================================================
+   1. The top row: drawers + toggle
+   ====================================================================== */
+/*
+  The row takes the grid's "drawers" slot (the shelf used to take it
+  itself) and puts the shelf and the toggle side by side; the shelf gets
+  all the width the toggle doesn't use.
+*/
+.top-row {
+  grid-area: drawers;
+  position: relative;
+  display: flex; align-items: stretch; gap: 16px;
+}
+.top-row .drawers { flex: 1; min-width: 0; }
+
+/* ======================================================================
+   2. The toggle: a slinky on two steps
+   ====================================================================== */
+/*
+  The whole box is one <button role="switch">. It's set in the desk like
+  the shelf: a darker wooden hollow with a lit edge, the same height.
+*/
+.challenge-toggle {
+  flex: none;
+  width: 150px; height: 125px;
+  padding: 0;
+  border: none; border-radius: 10px;
+  background: var(--grain-v), linear-gradient(90deg, #c38f55, #d2a36a 45%, #c38f55);
+  box-shadow:
+    inset 0 7px 12px rgba(70,40,12,.45),
+    0 0 0 3px var(--wood-deep),
+    0 0 0 5px rgba(255,255,255,.28),
+    0 3px 6px 3px rgba(60,35,10,.25);
+  cursor: pointer;
+}
+.challenge-toggle svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* The two wooden steps the slinky walks between. */
+.slinky-step { fill: url(#step-wood); stroke: var(--wood-deep); stroke-width: 1.5; }
+.slinky-step-top { fill: rgba(255,255,255,.35); }
+
+/* The rings; colour is set per ring by challenge.js (grey-blue or rainbow). */
+.slinky-ring {
+  fill: none;
+  stroke-width: 2.6;
+  filter: drop-shadow(0 1px 0 rgba(0,0,0,.25));
+}
+
+/* ======================================================================
+   3. The bubble in Challenge Mode
+   ====================================================================== */
+/*
+  The drawers' bubble (drawers.css) is the same in both modes. In
+  Challenge Mode drawers.js adds .is-challenge to it, and these rules
+  switch on what only a challenge has: the second note and the text under
+  the board; and switch off what only a single topic has: the lone pin the
+  strings trail off to (the second note covers that spot).
+*/
+#topic-cloud:not(.is-challenge) .challenge-only,
+#topic-cloud.is-challenge .single-only { display: none !important; }
+
+/* With the text under the board, the content is taller: nudge it up a
+   little, since the cloud's bottom bumps curve in more than its top ones. */
+#topic-cloud.is-challenge .cloud-body { inset: 19% 17% 23%; }
+
+/*
+  The text under the board: "Challenge Mode" in bold on its own line,
+  then how to play. Centred and narrower than the board: down here the
+  cloud's lower bumps curve in, and the text must stay inside them.
+*/
+.challenge-text {
+  width: 84%;
+  margin: 0;
+  font-family: var(--font-hand);
+  font-size: 21px; line-height: 1.2;
+  color: var(--cloud-line);
+  text-align: center;
+  text-wrap: balance;
+}
+.challenge-text strong { font-family: var(--font-hand-display); font-weight: 700; font-size: 23px; }
+
+/* ======================================================================
+   4. The goal note: slapped on in a hurry, then dragged around
+   ====================================================================== */
+/*
+  Crooked, a bit squashed, with uneven edges: it looks like it was slapped
+  on without looking. It starts in the middle of the chat board and can be
+  dragged anywhere in the window (challenge.js sets left/top).
+
+  position: fixed, so left/top are window coordinates: the same ones the
+  mouse reports, which makes following the pointer a plain subtraction.
+  Dragging only ever changes left/top; the crooked look lives in
+  `transform`, so the two never fight.
+
+  touch-action: none stops a finger drag from scrolling the page instead
+  of moving the note; user-select: none stops a drag from selecting its
+  text.
+
+  The uneven edges are a clip-path on the inner paper, which would also cut
+  off a box-shadow; so the shadow is a drop-shadow filter on the outer
+  element, drawn around the clipped shape.
+*/
+.goal-note {
+  position: fixed;
+  z-index: 20;                   /* above the desk; dialogs still go on top */
+  width: 138px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transform: rotate(-9deg) skewX(-4deg);
+  filter: drop-shadow(3px 7px 6px rgba(40,25,10,.4));
+  transition: transform .12s, filter .12s;
+}
+/* Held: picked up off the desk -- a little bigger, with a deeper shadow. */
+.goal-note.is-held {
+  cursor: grabbing;
+  transform: rotate(-9deg) skewX(-4deg) scale(1.06);
+  filter: drop-shadow(6px 16px 12px rgba(40,25,10,.35));
+}
+.goal-paper {
+  display: grid; place-items: center;
+  min-height: 98px;
+  margin: 0;
+  padding: 20px 12px 14px;
+  background: linear-gradient(172deg, #d6f9c1, #c3f1a6 60%, #b0e48f);
+  clip-path: polygon(0 4%, 96% 0, 100% 88%, 91% 100%, 3% 97%);
+  font-family: var(--font-hand);
+  font-size: 21px; line-height: 1.1;
+  color: #1d1d1d;
+  text-align: center;
+  text-wrap: balance;
+}
+/* Slapped on: comes in big and fast, squashes, settles. */
+.goal-note.slapped { animation: goal-slap .32s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes goal-slap {
+  0%   { opacity: 0; transform: rotate(-2deg) scale(1.45); }
+  60%  { opacity: 1; transform: rotate(-11deg) skewX(-4deg) scale(.94); }
+  100% { transform: rotate(-9deg) skewX(-4deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goal-note.slapped { animation: none; }
+  .goal-note { transition: none; }
+}

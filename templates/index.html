@@ -42,6 +42,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='cloud.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='drawers.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='stuck.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='challenge.css') }}">
 </head>
 <body>
 {#
@@ -69,14 +70,14 @@
     (the body's background). Inside the desk's rim, a CSS grid places the
     pieces as if they were dropped into slots:
 
-        topic drawers
+        topic drawers + Challenge Mode slinky
         magnetic board (the chat)
         "stuck?" note + doodle pad (the input)
 
     With the research tools switched on, the tray runs down the left side
     of all three (that grid is in research.css):
 
-        tray   | topic drawers
+        tray   | topic drawers + Challenge Mode slinky
         tray   | magnetic board (the chat)
         tray   | "stuck?" note + doodle pad (the input)
   -->
@@ -132,28 +133,59 @@
       {% endif %}
 
       <!--
-        The topic drawers: a shelf of toy drawers, one per period of
-        history. Written straight from DEFAULT_TOPICS in settings.py by this
-        loop, so they exist before any JavaScript runs; each drawer's sizes
-        arrive as CSS variables (see drawers.css), and its toys come from
-        the macro in templates/toys.html named by its "toys" field.
-        Clicking one is handled by drawers.js (openTopicDrawer).
+        The top row: the shelf of topic drawers, then the Challenge Mode
+        toggle on its right (challenge.js / challenge.css). The row takes
+        the grid's "drawers" slot and puts the two side by side.
       -->
-      <section class="drawers" id="topic-drawers" aria-label="History topics">
-        {% for topic in topics %}
-        <button type="button" class="drawer" data-label="{{ topic.label }}"
-                style="--grow: {{ topic.width }}; --front: {{ topic.height }}px; --tilt: {{ topic.tilt }}deg">
-          <span class="drawer-body">
-            <span class="toys" aria-hidden="true">{{ toys[topic.toys]() }}</span>
-            <span class="front">
-              <span class="panel"></span>
-              <span class="handle"></span>
-              <span class="tape"><span>{{ topic.label }}</span></span>
+      <div class="top-row">
+        <!--
+          The topic drawers: a shelf of toy drawers, one per period of
+          history. Written straight from DEFAULT_TOPICS in settings.py by this
+          loop, so they exist before any JavaScript runs; each drawer's sizes
+          arrive as CSS variables (see drawers.css), and its toys come from
+          the macro in templates/toys.html named by its "toys" field.
+          Clicking one is handled by drawers.js (openTopicDrawer).
+        -->
+        <section class="drawers" id="topic-drawers" aria-label="History topics">
+          {% for topic in topics %}
+          <button type="button" class="drawer" data-label="{{ topic.label }}"
+                  style="--grow: {{ topic.width }}; --front: {{ topic.height }}px; --tilt: {{ topic.tilt }}deg">
+            <span class="drawer-body">
+              <span class="toys" aria-hidden="true">{{ toys[topic.toys]() }}</span>
+              <span class="front">
+                <span class="panel"></span>
+                <span class="handle"></span>
+                <span class="tape"><span>{{ topic.label }}</span></span>
+              </span>
             </span>
-          </span>
+          </button>
+          {% endfor %}
+        </section>
+
+        <!--
+          Challenge Mode: a slinky on two wooden steps. One <button> with
+          role="switch", so it's announced as an on/off switch; no visible
+          label or tooltip (by decision), only a name for screen readers.
+          challenge.js draws the rings into #slinky-rings and walks them
+          from the left step (off) to the right one (on).
+        -->
+        <button type="button" class="challenge-toggle" id="challenge-toggle" role="switch" aria-checked="false" aria-label="Challenge mode">
+          <svg viewBox="0 0 150 125" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="step-wood" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#f1d6a6"/><stop offset="1" stop-color="#d9b077"/>
+              </linearGradient>
+            </defs>
+            <!-- the higher left step (off) and the lower right step (on) -->
+            <rect class="slinky-step" x="10" y="70" width="56" height="49" rx="3"/>
+            <rect class="slinky-step-top" x="11" y="71" width="54" height="3"/>
+            <rect class="slinky-step" x="84" y="90" width="56" height="29" rx="3"/>
+            <rect class="slinky-step-top" x="85" y="91" width="54" height="3"/>
+            <g id="slinky-rings"></g>
+          </svg>
         </button>
-        {% endfor %}
-      </section>
+
+      </div>
 
       <!--
         The chat: a red magnetic drawing board. The grips and shape stamps
@@ -212,6 +244,18 @@
       </div>
 
     </div>
+  </div>
+
+  <!--
+    The goal note: the topic you're heading for in a challenge. challenge.js
+    slaps it onto the middle of the chat board (pinGoalNote) when you start
+    from the other topic; you can drag it anywhere in the window, and it
+    comes off when the board is wiped. It's out here, not inside the desk,
+    because it belongs to no part of it: it's position: fixed, on top of
+    everything but the dialogs.
+  -->
+  <div class="goal-note" id="goal-note" aria-live="polite" hidden>
+    <p class="goal-paper" id="goal-note-text"></p>
   </div>
 
   <!--
@@ -402,13 +446,13 @@
     <dialog>: showModal() gives the dimmed backdrop and Esc to close. It
     has no close button: clicking outside the bubble (or Esc) closes it.
     The bubble shows one state at a time, chosen by data-state:
-    thinking / topic / error.
+    thinking / notes / error.
 
     class="cloud-dialog" makes it one of the shared thought bubbles: its
     look comes from cloud.css, its opening/trail/outside-click behaviour
     from cloud.js, and its outline from cloud.shape().
   -->
-  <dialog id="topic-cloud" class="cloud-dialog" aria-labelledby="cloud-topic" aria-describedby="cloud-status">
+  <dialog id="topic-cloud" class="cloud-dialog" aria-labelledby="topic-note-a" aria-describedby="cloud-status">
     <div class="cloud" data-state="thinking">
       <!-- The bubble's outline (templates/cloud.html). -->
       {{ cloud.shape() }}
@@ -416,14 +460,28 @@
       <div class="cloud-body">
         <div class="cloud-dots" data-show="thinking" role="status" id="cloud-status" aria-label="Thinking of a topic"><span></span><span></span><span></span></div>
 
-        <div class="cloud-answer" data-show="topic">
-          <p class="cloud-topic" id="cloud-topic" aria-live="polite"></p>
-          <div class="cloud-actions">
-            <button type="button" class="cloud-chat" id="cloud-chat">Chat about this with Noa, and see where it leads you</button>
+        <!--
+          The answer: the topic on a green note, in a web of red string.
+          The web is a fixed drawing (it never changes): eight push pins
+          strung together, with the strings for each note ending exactly
+          where its pin sits (see drawers.css, .topic-board). Clicking a
+          note starts a chat about it (drawers.js).
+
+          One topic: its note on the left, the strings trailing off to a
+          lone pin on the right. Challenge Mode (#topic-cloud.is-challenge,
+          challenge.css): a second note covers that lone pin -- the two
+          aren't tied to each other directly; getting from one to the other
+          is the challenge -- and the text goes under the board. Either
+          way, the dice sits on the left of the web.
+        -->
+        <div class="cloud-notes" data-show="notes">
+          <!-- The dice on the left, then the board, side by side. -->
+          <div class="topic-row">
             <!--
-              Roll again: asks the same drawer for a different topic. Icon
-              only, so the label for screen readers and the tooltip say what
-              it does. The die is drawn here (five pips, tilted by CSS).
+              Roll again: asks the same drawer for something different (in
+              Challenge Mode, two new topics; drawers.js sets the label).
+              Icon only, so the label for screen readers and the tooltip say
+              what it does. The die is drawn here (five pips, tilted by CSS).
             -->
             <button type="button" class="cloud-dice" id="cloud-dice" aria-label="Roll another topic" title="Roll another topic">
               <svg class="die" viewBox="0 0 32 32" aria-hidden="true">
@@ -433,7 +491,38 @@
                 <circle cx="10.5" cy="21.5" r="2.6"/><circle cx="21.5" cy="21.5" r="2.6"/>
               </svg>
             </button>
+          <div class="topic-board">
+            <svg class="topic-web" viewBox="0 0 600 230" aria-hidden="true" focusable="false">
+            <path class="web-string" d="M97.4,58.4 Q146.7,52.4 196.0,30.0"/>
+            <path class="web-string" d="M97.4,58.4 Q166.7,117.5 236.0,150.0"/>
+            <path class="web-string" d="M97.4,58.4 Q136.7,145.6 176.0,206.0"/>
+            <path class="web-string" d="M196.0,30.0 Q247.0,70.5 298.0,92.0"/>
+            <path class="web-string" d="M196.0,30.0 Q284.0,44.1 372.0,30.0"/>
+            <path class="web-string" d="M236.0,150.0 Q267.0,127.8 298.0,92.0"/>
+            <path class="web-string" d="M236.0,150.0 Q285.0,183.8 334.0,200.0"/>
+            <path class="web-string" d="M176.0,206.0 Q255.0,215.6 334.0,200.0"/>
+            <path class="web-string" d="M298.0,92.0 Q354.0,130.0 410.0,148.0"/>
+            <path class="web-string" d="M372.0,30.0 Q391.0,98.9 410.0,148.0"/>
+            <path class="web-string" d="M372.0,30.0 Q436.7,47.7 501.5,44.5"/>
+            <path class="web-string" d="M410.0,148.0 Q455.7,107.3 501.5,44.5"/>
+            <path class="web-string" d="M334.0,200.0 Q393.0,215.5 452.0,212.0"/>
+            <path class="web-string" d="M452.0,212.0 Q476.7,142.2 501.5,44.5"/>
+            <g transform="translate(196 30)"><circle class="web-pin" r="5.5" style="fill: var(--blue)"/><circle class="web-shine" r="1.9" cx="-1.7" cy="-1.7"/></g>
+            <g transform="translate(236 150)"><circle class="web-pin" r="5.5" style="fill: var(--yellow)"/><circle class="web-shine" r="1.9" cx="-1.7" cy="-1.7"/></g>
+            <g transform="translate(298 92)"><circle class="web-pin" r="5.5" style="fill: var(--green)"/><circle class="web-shine" r="1.9" cx="-1.7" cy="-1.7"/></g>
+            <g transform="translate(334 200)"><circle class="web-pin" r="5.5" style="fill: var(--orange)"/><circle class="web-shine" r="1.9" cx="-1.7" cy="-1.7"/></g>
+            <g transform="translate(372 30)"><circle class="web-pin" r="5.5" style="fill: var(--purple)"/><circle class="web-shine" r="1.9" cx="-1.7" cy="-1.7"/></g>
+            <g transform="translate(410 148)"><circle class="web-pin" r="5.5" style="fill: var(--red)"/><circle class="web-shine" r="1.9" cx="-1.7" cy="-1.7"/></g>
+            <g transform="translate(176 206)"><circle class="web-pin" r="5.5" style="fill: var(--blue)"/><circle class="web-shine" r="1.9" cx="-1.7" cy="-1.7"/></g>
+            <g transform="translate(452 212)"><circle class="web-pin" r="5.5" style="fill: var(--yellow)"/><circle class="web-shine" r="1.9" cx="-1.7" cy="-1.7"/></g>
+              <!-- the lone pin the strings trail off to (single topic only) -->
+              <g class="single-only" transform="translate(501.5 44.5)"><circle class="web-pin" r="5.5" style="fill: var(--red)"/><circle class="web-shine" r="1.9" cx="-1.7" cy="-1.7"/></g>
+            </svg>
+            <button type="button" class="topic-note" id="topic-note-a" style="--x: 17%; --y: 54%; --tilt: -4deg"></button>
+            <button type="button" class="topic-note challenge-only" id="topic-note-b" style="--x: 83%; --y: 48%; --tilt: 3deg"></button>
           </div>
+          </div>
+          <p class="challenge-text challenge-only"><strong>Challenge Mode</strong><br>Start from one of the topics by clicking the note, and try to construct a plausible narrative and coherently move from topic to topic, and from imagined fact to imagined fact, to reach the other topic! Have fun :)</p>
         </div>
 
         <div class="cloud-error" data-show="error" role="alert">
@@ -475,8 +564,11 @@
       - cloud.js gives every thought bubble (class="cloud-dialog") its
         behaviour: openCloud(), the trail, closing on an outside click. It
         comes before drawers.js and subgraph.js, which call openCloud().
+      - challenge.js (the slinky toggle and the goal note) has to run
+        before drawers.js: drawers.js calls its challengeModeIsOn() and
+        pinGoalNote().
       - drawers.js needs callModel.js, chat.js (startTopicChat, which fills
-        the doodle pad) and cloud.js before it.
+        the doodle pad), cloud.js and challenge.js before it.
       - stuck.js (the "stuck?" note) doesn't do anything yet; it comes
         after callModel.js in case its feature ever asks the AI.
       - review.js comes last: it runs the review after a conversation
@@ -499,6 +591,7 @@
   {% endif %}
   <script src="{{ url_for('static', filename='eraser.js') }}"></script>
   <script src="{{ url_for('static', filename='cloud.js') }}"></script>
+  <script src="{{ url_for('static', filename='challenge.js') }}"></script>
   <script src="{{ url_for('static', filename='drawers.js') }}"></script>
   <script src="{{ url_for('static', filename='stuck.js') }}"></script>
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>

@@ -12,7 +12,8 @@ The whole server is one file on purpose. It only has these jobs:
       work itself lives in wiki_graph.py; this file only does the HTTP and
       AI parts of it.
   5. When a topic drawer is clicked, ask a small, cheap model for one
-      random topic in that period of history (POST /api/drawer).
+      random topic in that period of history -- or, in Challenge Mode,
+      two different ones (POST /api/drawer).
   6. When a conversation ends, ask the AI for comments on what was said,
       returned as table rows (POST /api/factcheck; on screen it's called
       "AI comments").
@@ -158,6 +159,13 @@ DRAWER_MAX_TOKENS = 10         # "less than three words" fits with room to spare
 DRAWER_MAX_WORD_CHARS = 300
 
 DRAWER_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "drawer.txt")
+
+# Challenge Mode asks for two topics (count: 2). The second is asked for
+# with exactly the same prompt as the first, and asked again if it comes
+# back the same (ignoring case and spacing) -- at most this many extra
+# times, so a model stuck on one answer can't keep the bubble thinking
+# forever.
+DRAWER_PAIR_MAX_RETRIES = 5
 
 # What tidy_topic() strips off the ends of the model's answer.
 TOPIC_WRAPPERS = "\"'`*\u201c\u201d\u2018\u2019 "    # quotes, backticks, bold stars, spaces
@@ -576,6 +584,66 @@ def tidy_topic(reply):
     return topic
 
 
+def pick_topic(word):
+    """One random topic for `word` (e.g. "History before ~300 AD").
+
+    One call to the small model with drawer.txt as the system prompt and
+    the word as the message, then tidy_topic(). This is the single-topic
+    step that BOTH kinds of drawer request are made of: the route calls it
+    once, and pick_two_topics() calls it as often as it needs.
+
+    Raises RuntimeError (server not set up: no key, no prompt file) or
+    ModelCallError (the call failed, or nothing was left after tidying),
+    so callers only handle failure in one place.
+    """
+    system_prompt = load_drawer_prompt()
+    reply = call_model(
+        DRAWER_MODEL_NAME,
+        [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": word},
+        ],
+        DRAWER_MAX_TOKENS,
+        temperature=DRAWER_TEMPERATURE,
+        purpose="drawer",
+    )
+    topic = tidy_topic(reply)
+    if not topic:
+        # The model answered with nothing but quotes or punctuation.
+        print(f"[Drawer] Nothing left of the reply after tidying: {reply!r}")
+        raise ModelCallError("Noa couldn't think of a topic. Try again.")
+    return topic
+
+
+def same_topic(a, b):
+    """Do two topics count as the same? Case and spacing don't matter:
+    "Black Death" and "black  death" are the same topic."""
+    def key(topic):
+        return " ".join(topic.split()).casefold()
+    return key(a) == key(b)
+
+
+def pick_two_topics(word):
+    """Two DIFFERENT random topics for `word`, for Challenge Mode.
+
+    Calls pick_topic() for the first, then again for the second with the
+    exact same word; if the second is the same as the first, it asks again,
+    up to DRAWER_PAIR_MAX_RETRIES more times. Why retry rather than tell the
+    model "not X" the second time? Because the two requests stay identical
+    (by decision), so both topics come out of the same distribution.
+
+    Returns [first, second]. Raises like pick_topic(), plus ModelCallError
+    if every retry came back the same.
+    """
+    first = pick_topic(word)
+    for attempt in range(1 + DRAWER_PAIR_MAX_RETRIES):
+        second = pick_topic(word)
+        if not same_topic(first, second):
+            return [first, second]
+        print(f"[Drawer] Second topic repeated the first ({second!r}); asking again ({attempt + 1}).")
+    raise ModelCallError("Noa couldn't think of two different topics. Try again.")
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -792,15 +860,20 @@ def factcheck():
 
 @app.route("/api/drawer", methods=["POST"])
 def drawer():
-    """Pick a random topic for a topic drawer.
+    """Pick a random topic -- or two -- for a topic drawer.
 
-        request  : {"word": "History before ~300 AD"}
+        request  : {"word": "History before ~300 AD", "count": 1}
                    or, for a reroll, two lines:
                    {"word": "History before ~300 AD\nDo NOT give me \"Roman Aqueducts\". Try ..."}
-        response : {"topic": "Roman Aqueducts"}   or {"error": str}
+                   count is 1 (the default) or 2 (Challenge Mode).
+        response : count 1: {"topic": "Roman Aqueducts"}
+                   count 2: {"topics": ["Roman Aqueducts", "Spartan Agoge"]}  (always different)
+                   or {"error": str}
 
-    drawers.js decides the word (DRAWER_REQUESTS there); this route
-    accepts any short text, so a new drawer needs no change here.
+    One route for both, with a count (by decision): the request is the
+    same, only how many topics come back differs. drawers.js decides the
+    word (DRAWER_REQUESTS there); this route accepts any short text, so a
+    new drawer needs no change here.
     """
     # --- 1. Validate the word ---------------------------------------------------
     payload = request.get_json(silent=True)
@@ -816,32 +889,21 @@ def drawer():
     if len(word) > DRAWER_MAX_WORD_CHARS:
         return jsonify({"error": "That word is too long."}), 400
 
-    # --- 2. Ask the small model -------------------------------------------------
+    # How many topics. `type(count) is int` rather than isinstance: in
+    # Python, True is an int too, and {"count": true} shouldn't pass as 1.
+    count = payload.get("count", 1)
+    if type(count) is not int or count not in (1, 2):
+        return jsonify({"error": "Expected 'count' to be 1 or 2."}), 400
+
+    # --- 2. Ask the small model (once, or until there are two different) ----
     try:
-        system_prompt = load_drawer_prompt()
-        reply = call_model(
-            DRAWER_MODEL_NAME,
-            [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": word},
-            ],
-            DRAWER_MAX_TOKENS,
-            temperature=DRAWER_TEMPERATURE,
-            purpose="drawer",
-        )
+        if count == 1:
+            return jsonify({"topic": pick_topic(word)})
+        return jsonify({"topics": pick_two_topics(word)})
     except RuntimeError as e:
         return jsonify({"error": str(e)}), 500
     except ModelCallError as e:
         return jsonify({"error": str(e)}), 502
-
-    # --- 3. Tidy the answer -----------------------------------------------------
-    topic = tidy_topic(reply)
-    if not topic:
-        # The model answered with nothing but quotes or punctuation.
-        print(f"[Drawer] Nothing left of the reply after tidying: {reply!r}")
-        return jsonify({"error": "Noa couldn't think of a topic. Try again."}), 502
-
-    return jsonify({"topic": topic})
 
 
 if __name__ == "__main__":
