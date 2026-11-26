@@ -13,6 +13,13 @@
   Both modes ask the same route, POST /api/parseConvo, with
   "scientist": true/false; the answer is table rows either way.
 
+  In Scientist Mode the foot also has "Get AI to comment on your
+  hypotheses". After a yellow sticky note asks first, it sends the same
+  conversation again with "scientist": false -- exactly what Scientist
+  Mode off asks for -- and, once the comments are back, switches this
+  window to them, for good: there's no way back to the hypotheses (all by
+  decision). Until then the hypotheses stay on screen, usable.
+
   (It started out as a fact check, "factcheck.js", and was renamed
   parseConvo when the second mode arrived. "pConvo" is the short form used
   for the window's parts: pConvoDialog, #pconvo-rows...)
@@ -53,6 +60,13 @@ let pConvoScientist = false;
 // The request in flight, if any (see mapController in subgraph.js).
 let pConvoController = null;
 
+// Which state the window shows: "loading", "problem" or "table".
+let pConvoState = "loading";
+
+// The "Get AI to comment" request in flight, if any. Its own, because the
+// hypotheses (and their own controller) stay on screen meanwhile.
+let commentsController = null;
+
 // ---------------------------------------------------------------------------
 // Elements
 // ---------------------------------------------------------------------------
@@ -67,6 +81,13 @@ const pConvoResult = document.getElementById("pconvo-result");
 const pConvoRows = document.getElementById("pconvo-rows");     // the AI comments' rows
 const pConvoMapButton = document.getElementById("pconvo-to-map");
 const pConvoMapNote = document.getElementById("pconvo-map-note");
+const pConvoCommentsButton = document.getElementById("pconvo-get-comments");
+const pConvoCommentsProblem = document.getElementById("pconvo-comments-problem");
+const pConvoSlip = document.getElementById("pconvo-slip");
+const pConvoSlipYes = document.getElementById("pconvo-slip-yes");
+const pConvoSlipCancel = document.getElementById("pconvo-slip-cancel");
+// Everything in the window except the sticky note: put on hold while it's up.
+const pConvoParts = pConvoDialog.querySelectorAll(".pconvo-head, .pconvo-sheet, .pconvo-foot");
 
 // ---------------------------------------------------------------------------
 // The window's states
@@ -74,9 +95,11 @@ const pConvoMapNote = document.getElementById("pconvo-map-note");
 
 /* "loading", "problem" or "table": one function, so two never show at once. */
 function showPConvoState(state) {
+  pConvoState = state;
   pConvoLoading.hidden = state !== "loading";
   pConvoProblem.hidden = state !== "problem";
   pConvoResult.hidden = state !== "table";
+  updateCommentsButton();
 }
 
 function showPConvoProblem(message) {
@@ -150,6 +173,100 @@ function noteRow(className, text) {
 }
 
 // ---------------------------------------------------------------------------
+// Scientist Mode: switching to the AI comments
+// ---------------------------------------------------------------------------
+
+/*
+  The button is there only while the hypotheses table is on screen with at
+  least one hypothesis (by decision): not while it's loading, not on a
+  problem, not when none were found, and never in the AI comments.
+*/
+function updateCommentsButton() {
+  const show = pConvoScientist && pConvoState === "table"
+    && Array.isArray(lastPConvoRows) && lastPConvoRows.length > 0;
+  pConvoCommentsButton.hidden = !show;
+  if (!show) pConvoCommentsProblem.hidden = true;
+}
+
+/* Busy: "Getting comments..." (the other label, index.html) and disabled. */
+function setCommentsBusy(busy) {
+  pConvoCommentsButton.classList.toggle("is-busy", busy);
+  pConvoCommentsButton.disabled = busy;
+}
+
+/*
+  The sticky note. While it's up, the rest of the window is inert: it can't
+  be clicked or reached with Tab, so only the note's two answers close it
+  (by decision; Esc is held back further down). Cancel gets the focus:
+  the safe answer, since the other one can't be undone.
+*/
+function openCommentsSlip() {
+  pConvoSlip.hidden = false;
+  pConvoParts.forEach((part) => { part.inert = true; });
+  pConvoSlipCancel.focus();
+}
+
+function closeCommentsSlip() {
+  pConvoSlip.hidden = true;
+  pConvoParts.forEach((part) => { part.inert = false; });
+}
+
+/** Stop waiting for the comments (a new review, or the end of this one). */
+function cancelComments() {
+  if (commentsController) commentsController.abort();
+  commentsController = null;
+  setCommentsBusy(false);
+}
+
+/**
+ * "Yes, get comments": ask for the AI comments on the whole conversation,
+ * exactly as Scientist Mode off would, then switch the window to them.
+ * The hypotheses stay on screen (and usable) until the answer is back; if
+ * it fails, they stay, with a note by the button saying what went wrong.
+ */
+async function askForComments() {
+  closeCommentsSlip();
+  cancelComments();
+  const controller = new AbortController();
+  commentsController = controller;
+  setCommentsBusy(true);
+  pConvoCommentsProblem.hidden = true;
+
+  try {
+    const data = await callModel(PARSE_CONVO_URL, {
+      messages: threadToParse,
+      scientist: false,
+    }, { signal: controller.signal });
+    if (controller !== commentsController) return;     // replaced, or a new review
+
+    // The switch, one way: from here on this window is the AI comments,
+    // exactly as with Scientist Mode off (the mode class, the words, the
+    // table). It may be closed right now (you're on the map, or in a
+    // Verify window): then it shows the comments when it comes back.
+    const buttonHadFocus = document.activeElement === pConvoCommentsButton;
+    setPConvoMode(false);
+    lastPConvoRows = data.rows;
+    renderCommentRows(data.rows, { complete: data.complete !== false });
+    showPConvoState("table");                            // also hides the button
+    if (buttonHadFocus && pConvoDialog.open) pConvoCloseButton.focus();
+
+  } catch (error) {
+    if (error.aborted || controller !== commentsController) return;
+    if (!(error instanceof ModelCallError)) console.error(error);   // a bug, not a failed request
+    pConvoCommentsProblem.textContent = error instanceof ModelCallError
+      ? error.message                                     // textContent: it may come from the server
+      : "The AI comments couldn't be shown. The details are in the browser console.";
+    pConvoCommentsProblem.hidden = false;
+
+  } finally {
+    if (controller === commentsController) {
+      commentsController = null;
+      setCommentsBusy(false);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // What review.js calls
 // ---------------------------------------------------------------------------
 
@@ -161,6 +278,9 @@ function noteRow(className, text) {
  */
 function startParseConvo(thread, { scientist = false } = {}) {
   threadToParse = thread;
+  // A new review: nothing from the last one's comments switch carries over.
+  cancelComments();
+  closeCommentsSlip();
   setPConvoMode(scientist);
   requestParseConvo();
 }
@@ -177,10 +297,11 @@ function pConvoWindowIsOpen() {
   return pConvoDialog.open;
 }
 
-/** Stop waiting for the answer (the review is over). */
+/** Stop waiting for the answer, and for the comments (the review is over). */
 function cancelParseConvo() {
   if (pConvoController) pConvoController.abort();
   pConvoController = null;
+  cancelComments();
 }
 
 /**
@@ -245,6 +366,26 @@ async function requestParseConvo() {
 // ---------------------------------------------------------------------------
 
 pConvoRetryButton.addEventListener("click", () => requestParseConvo());
+
+// The comments switch: the button asks first (the sticky note).
+pConvoCommentsButton.addEventListener("click", openCommentsSlip);
+pConvoSlipYes.addEventListener("click", askForComments);
+pConvoSlipCancel.addEventListener("click", () => {
+  closeCommentsSlip();
+  pConvoCommentsButton.focus();
+});
+
+/*
+  While the sticky note is up, Esc does nothing (only its answers close
+  it). Holding back the key itself as well as "cancel" matters: some
+  browsers let a second Esc close a dialog even when "cancel" was stopped.
+*/
+pConvoDialog.addEventListener("cancel", (event) => {
+  if (!pConvoSlip.hidden) event.preventDefault();
+});
+pConvoDialog.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !pConvoSlip.hidden) event.preventDefault();
+});
 
 /*
   Only the knob and Esc close this window, never a click on the dimmed

@@ -424,7 +424,10 @@
         comment on it, with no right/wrong verdict. Rows by parseConvo.js.
       - Evaluating Hypotheses (Scientist Mode on): your claims, each with
         a Verify book and a "Still true?" tickbox. Rows by hypotheses.js.
-        A book opens the Verify window (below) in this one's place.
+        A book opens the Verify window (below) in this one's place. The
+        foot's "Get AI to comment on your hypotheses" button switches this
+        window, one way, to the AI comments (after a yellow sticky note
+        asks first).
     Every fixed word of both modes is written here side by side, marked
     .for-comments or .for-hypotheses; parseConvo.js puts .is-scientist on
     the window and parseConvo.css hides the other mode's half. Each mode
@@ -487,11 +490,36 @@
 
     <div class="pconvo-foot">
       <!--
+        Scientist Mode only: get the AI comments instead (parseConvo.js
+        shows the button only while the hypotheses table, with at least
+        one hypothesis, is on screen). Both of its labels are here; the
+        class is-busy picks one (parseConvo.css). The note before it says
+        what went wrong, if asking failed.
+      -->
+      <p class="pconvo-comments-problem" id="pconvo-comments-problem" role="alert" hidden></p>
+      <button type="button" class="block-button" id="pconvo-get-comments" hidden><span class="when-ready">Get AI to comment on your hypotheses</span><span class="when-busy">Getting comments&hellip;</span></button>
+      <!--
         Why the map button is disabled, when it is. The text comes from
         review.js, which owns the rule ("at least 3 of your messages").
       -->
       <p class="pconvo-note" id="pconvo-map-note" hidden></p>
       <button type="button" class="block-button" id="pconvo-to-map">See the map &rarr;</button>
+    </div>
+
+    <!--
+      The sticky note that asks before switching to the AI comments (there's
+      no way back). It covers the window with a faint veil; while it's up,
+      the rest of the window is inert (parseConvo.js), and only its two
+      answers close it: not Esc, not a click elsewhere (by decision).
+    -->
+    <div class="slip-veil" id="pconvo-slip" hidden>
+      <div class="sticky-slip" role="alertdialog" aria-modal="true" aria-labelledby="pconvo-slip-text">
+        <p class="sticky-slip-text" id="pconvo-slip-text">You won't be able to come back to your hypotheses.</p>
+        <div class="sticky-slip-answers">
+          <button type="button" class="pencil-button" id="pconvo-slip-yes">Yes, get comments</button>
+          <button type="button" class="pencil-button" id="pconvo-slip-cancel">Cancel</button>
+        </div>
+      </div>
     </div>
   </dialog>
 

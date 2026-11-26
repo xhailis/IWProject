@@ -185,20 +185,87 @@
 /* The comments column: every comment in the same purple ink. */
 .pconvo-comment { color: var(--comment-ink); }
 
-/* ---------- The foot: the way to the map ---------- */
+/* ---------- The foot: AI comments (Scientist Mode) and the way to the map ---------- */
 
 .pconvo-foot {
   display: flex; align-items: center; justify-content: flex-end;
-  gap: 16px;
+  flex-wrap: wrap;                /* the comments button is long: wrap rather than squeeze */
+  gap: 12px 16px;
 }
 .pconvo-note { margin: 0; font-size: 18px; color: var(--ink-soft); }
+
+/*
+  "Get AI to comment on your hypotheses": both labels are in index.html,
+  the class is-busy (parseConvo.js) picks one. While busy it's also
+  disabled, which style.css draws faded.
+*/
+#pconvo-get-comments:not(.is-busy) .when-busy,
+#pconvo-get-comments.is-busy .when-ready { display: none; }
+
+/* Asking for the comments failed: the dotted red problem outline, small, by the button. */
+.pconvo-comments-problem {
+  margin: 0;
+  max-width: 340px;
+  padding: 4px 12px;
+  border: 2px dotted var(--red);
+  border-radius: 6px;
+  font-size: 17px; line-height: 1.25;
+}
+
+/* ---------- The sticky note: "You won't be able to come back..." ---------- */
+
+/*
+  A faint veil over the whole card (the dialog is its positioning box),
+  with the note in the middle. The veil only shows that the window is on
+  hold: parseConvo.js makes the rest of the window inert, and only the
+  note's two answers close it.
+*/
+.slip-veil {
+  position: absolute; inset: 0;
+  z-index: 5;
+  display: grid; place-items: center;
+  padding: 16px;
+  border-radius: 6px;
+  background: rgba(255,250,240,.6);
+}
+
+/* A yellow sticky note, slightly crooked, with its sticky strip along the top. */
+.sticky-slip {
+  width: min(400px, 100%);
+  padding: 30px 26px 16px;
+  background:
+    linear-gradient(180deg, rgba(150,110,0,.10) 0 18px, transparent 18px),
+    linear-gradient(160deg, #fff7ad, #fdec72 55%, #f7df55);
+  transform: rotate(-2deg);
+  filter: drop-shadow(0 10px 10px rgba(60,35,10,.3));
+  text-align: center;
+}
+.sticky-slip-text {
+  margin: 0;
+  font-family: var(--font-hand);          /* handwriting (by decision) */
+  font-size: 25px; line-height: 1.25;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.sticky-slip-answers { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 34px; margin-top: 12px; }
+
+/*
+  The answers: words in pencil, like the map question's "No / Yes!"
+  (.pencil-button, subgraph.css). That one takes its colours from the
+  thought bubble, so on the note they're set here: no background of its
+  own, graphite-grey pencil.
+*/
+.sticky-slip .pencil-button {
+  background: transparent;
+  color: #4b4e53;
+  font-size: 38px;
+}
 
 /* ---------- Narrow screens ---------- */
 @media (max-width: 760px) {
   #pconvo-dialog { padding: 14px 14px 16px; }
   .pconvo-head h2 { font-size: 24px; }
   .pconvo-table { font-size: 17px; }
-  .pconvo-foot { flex-wrap: wrap; }
 }
 
 /* Respect "reduce motion": the lines stay written instead of animating. */
