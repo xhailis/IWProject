@@ -1,4 +1,4 @@
-I am attaching a text conversation between two people. Fact-check this conversation, analyzing all that was said . 
+I am giving you a text conversation between two people. Fact-check this conversation, analyzing all that was said. 
 Give me a table of "citations" from the conversation, and comments for each, that gently corrects (without being overly didactic) what was said, if it was wrong in some way. 
 What deserves praise and celebration is NOT just getting the facts correct, but creative takes, interpretations, and theories.
 

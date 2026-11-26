@@ -1,0 +1,283 @@
+/*
+  scientist.css -- Scientist Mode: three flasks in a wooden hollow, left
+  of the drawers.
+
+  The drawing is an inline SVG in index.html; scientist.js only adds and
+  removes classes on #scientist-box, and everything that moves is a
+  @keyframes rule here. The classes:
+    .pour-left / .pour-right       a side flask lifts, swings over, pours
+    .refill-left / .refill-right   ...and its level drops, then refills
+    .spread-rainbow / .spread-grey the new colour rises through the middle
+    .is-rainbow                    scientist mode is on (rainbow liquid)
+    .sparking                      the puff and electric sparks (turning on)
+    .bubbling                      the middle flask bubbles (clicked)
+  Durations here must match the LAB_ constants in scientist.js, which
+  decides when each class goes on and off.
+
+  Builds on style.css (.desk-hollow, the block paints).
+*/
+
+/* ======================================================================
+   1. The box and the click areas
+   ====================================================================== */
+
+.scientist-box {
+  --lab-red: #cf7f7a;            /* a soft red, not too bright */
+  --lab-green: #7fbb8a;          /* a soft green */
+  --lab-grey: #8a8f96;           /* the bland grey of scientist mode off */
+  --lab-line: #1d1d1d;           /* the comic outline, as on the thought bubbles */
+
+  position: relative;            /* the three buttons are laid over the drawing */
+  width: 200px;
+}
+.scientist-box .lab { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/*
+  The click areas: three invisible HTML buttons side by side over the
+  three flasks (left third, middle, right third). Keyboard focus still
+  shows the page's usual focus ring around the area.
+*/
+.lab-button {
+  position: absolute; top: 0; bottom: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.lab-left   { left: 0;    width: 32%; }
+.lab-centre { left: 32%;  width: 36%; }
+.lab-right  { right: 0;   width: 32%; }
+
+/*
+  Hover: the flask under the mouse lifts a little. The buttons and the
+  drawing are separate elements, so :has() connects them ("the box that
+  has a hovered left button: lift the left flask"). The lift is on its own
+  wrapper group, so it never fights the pour animation's transform.
+*/
+.side-hover, .centre-hover { transform-box: view-box; transition: transform .15s; }
+.scientist-box:has(.lab-left:hover)   .side-hover-left,
+.scientist-box:has(.lab-right:hover)  .side-hover-right,
+.scientist-box:has(.lab-centre:hover) .centre-hover { transform: translateY(-2px); }
+
+/* ======================================================================
+   2. The glass and the liquids
+   ====================================================================== */
+
+/* Comic-style glass: a thick dark outline over a faint white tint. */
+.lab .glass {
+  fill: rgba(255,255,255,.28);
+  stroke: var(--lab-line);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+.lab .shine { fill: none; stroke: rgba(255,255,255,.85); stroke-width: 2.4; stroke-linecap: round; }
+
+.liquid-grey { fill: var(--lab-grey); }
+
+/*
+  The rainbow: six wavy bands in the slinky's colours, red at the bottom
+  up to purple at the surface. Each band slides sideways forever by
+  exactly one wave (24 units), so the loop has no seam; different speeds
+  and directions make the layers look like they're slowly swirling. They
+  only move while the rainbow is (or is becoming) visible.
+*/
+.band { transform-box: view-box; animation: swirl 5s linear infinite; }
+.band-0 { animation-duration: 6.2s; }
+.band-1 { animation-duration: 4.4s; animation-direction: reverse; }
+.band-2 { animation-duration: 5.6s; }
+.band-3 { animation-duration: 3.8s; animation-direction: reverse; }
+.band-4 { animation-duration: 5s; }
+.band-5 { animation-duration: 4.2s; animation-direction: reverse; }
+@keyframes swirl { from { transform: translateX(0); } to { transform: translateX(-24px); } }
+.scientist-box:not(.is-rainbow):not(.spread-rainbow):not(.spread-grey) .band { animation-play-state: paused; }
+
+/*
+  Which liquid shows. The grey is always there; the rainbow lies on top
+  and is shown or hidden with clip-path: inset(top right bottom left).
+    off : inset(100% 0 0 0)  -- cut away from the top all the way down
+    on  : inset(0)           -- nothing cut away
+  Changing colour animates that inset so the new colour rises from the
+  bottom, where the stream lands:
+    to rainbow : the top inset shrinks 100% -> 0 (rainbow grows upwards)
+    to grey    : the BOTTOM inset grows 0 -> 100% (rainbow shrinks away
+                 from the bottom, so the grey rises from the bottom too)
+  `forwards` holds the end state until scientist.js swaps in .is-rainbow
+  (or takes it away), which looks exactly the same.
+*/
+.liquid-rainbow { clip-path: inset(100% 0 0 0); }
+.scientist-box.is-rainbow .liquid-rainbow { clip-path: inset(0); }
+.scientist-box.spread-rainbow .liquid-rainbow { animation: rise-in .5s ease-out forwards; }
+.scientist-box.spread-grey .liquid-rainbow { animation: drain-out .5s ease-out forwards; }
+@keyframes rise-in   { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes drain-out { from { clip-path: inset(0 0 0 0); }    to { clip-path: inset(0 0 100% 0); } }
+
+/* ======================================================================
+   3. Pouring
+   ====================================================================== */
+/*
+  1.6s in all (LAB_POUR_MS). A side flask:
+     0-28%  lifts and moves over the middle flask's neck,
+    28-40%  tips over (100 degrees) so its mouth is right above the neck,
+    40-72%  pours,
+    72-84%  tips back up,
+    84-100% goes back down to its place.
+  transform-box: view-box makes transform-origin use the drawing's own
+  coordinates: each flask turns around its own middle (32,98 / 168,98).
+  The translate is worked out so that, once tipped, the mouth sits at
+  (93,30) or (107,30), just over the neck.
+*/
+.side-flask { transform-box: view-box; }
+.side-left  { transform-origin: 32px 98px; }
+.side-right { transform-origin: 168px 98px; }
+.scientist-box.pour-left  .side-left  { animation: pour-left 1.6s ease-in-out; }
+.scientist-box.pour-right .side-right { animation: pour-right 1.6s ease-in-out; }
+@keyframes pour-left {
+  0%       { transform: translate(0, 0) rotate(0); }
+  28%      { transform: translate(33.4px, -72.9px) rotate(0); }
+  40%, 72% { transform: translate(33.4px, -72.9px) rotate(100deg); }
+  84%      { transform: translate(33.4px, -72.9px) rotate(0); }
+  100%     { transform: translate(0, 0) rotate(0); }
+}
+@keyframes pour-right {
+  0%       { transform: translate(0, 0) rotate(0); }
+  28%      { transform: translate(-33.4px, -72.9px) rotate(0); }
+  40%, 72% { transform: translate(-33.4px, -72.9px) rotate(-100deg); }
+  84%      { transform: translate(-33.4px, -72.9px) rotate(0); }
+  100%     { transform: translate(0, 0) rotate(0); }
+}
+
+/*
+  The stream: a path measured as 1 unit long (pathLength="1"), so a dash
+  of 1 covers it all. It runs down from the mouth (dashoffset 1 -> 0),
+  then drains away from the top (0 -> -1).
+*/
+.stream {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+.scientist-box.pour-left  .stream-left,
+.scientist-box.pour-right .stream-right { animation: stream 1.6s linear; }
+@keyframes stream {
+  0%, 40%  { opacity: 0; stroke-dashoffset: 1; }
+  41%      { opacity: 1; stroke-dashoffset: 1; }
+  48%, 70% { opacity: 1; stroke-dashoffset: 0; }
+  79%      { opacity: 1; stroke-dashoffset: -1; }
+  80%, 100% { opacity: 0; stroke-dashoffset: -1; }
+}
+
+/* The middle flask's level rises a little while it's poured into, then settles. */
+.centre-liquid { transform-box: view-box; }
+.scientist-box.pour-left  .centre-liquid,
+.scientist-box.pour-right .centre-liquid { animation: centre-level 1.6s ease-in-out; }
+@keyframes centre-level {
+  0%, 44% { transform: translateY(0); }
+  72%     { transform: translateY(-5px); }
+  100%    { transform: translateY(0); }
+}
+
+/* The side flask's level drops as it pours, then slowly refills (3s, LAB_REFILL_MS). */
+.side-liquid { transform-box: view-box; }
+.scientist-box.refill-left  .side-left  .side-liquid,
+.scientist-box.refill-right .side-right .side-liquid { animation: side-level 3s ease-in-out; }
+@keyframes side-level {
+  0%, 15% { transform: translateY(0); }
+  38%     { transform: translateY(8px); }
+  100%    { transform: translateY(0); }
+}
+
+/* ======================================================================
+   4. Turning rainbow: a puff and some electricity
+   ====================================================================== */
+.puff circle { fill: rgba(240,240,245,.9); stroke: rgba(0,0,0,.12); opacity: 0; transform-box: fill-box; transform-origin: center; }
+.scientist-box.sparking .puff circle { animation: puff .9s ease-out; }
+.scientist-box.sparking .puff circle:nth-child(2) { animation-delay: .08s; }
+.scientist-box.sparking .puff circle:nth-child(3) { animation-delay: .16s; }
+@keyframes puff {
+  0%   { opacity: 0; transform: translateY(6px) scale(.4); }
+  30%  { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-14px) scale(1.4); }
+}
+
+/* Little yellow-white zigzags that flicker on and off around the flask. */
+.sparks polyline {
+  fill: none;
+  stroke: #fff6a3;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px #ffd83d);
+  opacity: 0;
+}
+.scientist-box.sparking .sparks polyline { animation: spark .7s steps(1, end); }
+.scientist-box.sparking .sparks polyline:nth-child(2) { animation-delay: .07s; }
+.scientist-box.sparking .sparks polyline:nth-child(3) { animation-delay: .15s; }
+.scientist-box.sparking .sparks polyline:nth-child(4) { animation-delay: .1s; }
+@keyframes spark {
+  0%   { opacity: 1; }
+  15%  { opacity: 0; }
+  30%  { opacity: 1; }
+  45%  { opacity: .3; }
+  60%  { opacity: 1; }
+  80%, 100% { opacity: 0; }
+}
+
+/* ======================================================================
+   5. Bubbling (the middle flask was clicked): 1.5s, LAB_BUBBLE_MS
+   ====================================================================== */
+.bubbles circle, .escape-bubbles circle {
+  fill: rgba(255,255,255,.7);
+  stroke: rgba(0,0,0,.3);
+  stroke-width: .6;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/*
+  Inside: each rises from where it's drawn to the surface (--rise, set per
+  bubble because they start at different depths), and pops. The delays
+  are on the .bubbling rules, so they're as specific as the `animation`
+  shorthand they follow (which would otherwise reset them).
+*/
+.bubbles circle:nth-child(1) { --rise: -33px; }
+.bubbles circle:nth-child(2) { --rise: -36px; }
+.bubbles circle:nth-child(3) { --rise: -29px; }
+.bubbles circle:nth-child(4) { --rise: -27px; }
+.bubbles circle:nth-child(5) { --rise: -21px; }
+.bubbles circle:nth-child(6) { --rise: -23px; }
+.scientist-box.bubbling .bubbles circle { animation: bubble-rise .8s ease-in both; }
+.scientist-box.bubbling .bubbles circle:nth-child(2) { animation-delay: .15s; }
+.scientist-box.bubbling .bubbles circle:nth-child(3) { animation-delay: .3s; }
+.scientist-box.bubbling .bubbles circle:nth-child(4) { animation-delay: .4s; }
+.scientist-box.bubbling .bubbles circle:nth-child(5) { animation-delay: .55s; }
+.scientist-box.bubbling .bubbles circle:nth-child(6) { animation-delay: .65s; }
+@keyframes bubble-rise {
+  0%   { opacity: 0; transform: translateY(0) scale(.6); }
+  15%  { opacity: 1; }
+  85%  { opacity: 1; transform: translateY(var(--rise)) scale(1); }
+  100% { opacity: 0; transform: translateY(var(--rise)) scale(1.8); }   /* pop */
+}
+/* Escaping: up the neck and out of the top, drifting a little, then pop. */
+.escape-bubbles circle:nth-child(1) { --drift: -6px; }
+.escape-bubbles circle:nth-child(2) { --drift: 7px; }
+.escape-bubbles circle:nth-child(3) { --drift: -2px; }
+.scientist-box.bubbling .escape-bubbles circle { animation: bubble-escape .9s ease-out .45s both; }
+.scientist-box.bubbling .escape-bubbles circle:nth-child(2) { animation-delay: .7s; }
+.scientist-box.bubbling .escape-bubbles circle:nth-child(3) { animation-delay: .9s; }
+@keyframes bubble-escape {
+  0%   { opacity: 0; transform: translate(0, 0) scale(.6); }
+  15%  { opacity: 1; }
+  85%  { opacity: 1; transform: translate(var(--drift), -56px) scale(1); }
+  100% { opacity: 0; transform: translate(var(--drift), -56px) scale(1.8); }
+}
+
+/* ======================================================================
+   Reduced motion: no movement at all. scientist.js also skips the
+   animations and just switches the colour.
+   ====================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .band, .side-hover, .centre-hover { animation: none; transition: none; }
+}

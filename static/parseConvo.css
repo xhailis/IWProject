@@ -1,22 +1,29 @@
 /*
-  factcheck.css -- the "AI comments" window (it began as a fact check,
-  hence the file name): a plain paper card with a two-column table,
-  "What was said" and "Comments from an AI".
+  parseConvo.css -- the conversation window: a plain paper card with a
+  table. "AI comments" (What was said | Comments from an AI), or, in
+  Scientist Mode, "Evaluating Hypotheses" (Hypothesis | Verify | Still
+  true?). This file draws the card and what both tables share;
+  hypotheses.css adds what only the hypotheses have (the books and the
+  tickboxes).
+
+  (It started out as the fact check, factcheck.css, and was renamed with
+  its route.)
 
   Builds on style.css (colours, fonts, and the shared close knob and
   wooden .block-button, used here for "Try again" and "See the map").
 
   Deliberately plain: no frame, no texture, just the cream paper colour
   the notes on the corkboard and the Settings board already use. There is
-  no right or wrong any more, so no red/green either: every comment is
-  written in the same bright purple, and so is the loading animation.
+  no right or wrong, so no red/green either: the AI's words (comments, or
+  hypotheses as it rewrote them) are in the same bright purple, and so is
+  the loading animation.
 */
 
 /* ---------- The window: a sheet of paper ---------- */
 
-#factcheck-dialog {
+#pconvo-dialog {
   /*
-    The comments' ink: a bright purple that still reads well on the cream
+    The AI's ink: a bright purple that still reads well on the cream
     paper (contrast about 5:1, above the 4.5:1 guideline for text).
   */
   --comment-ink: #9333ea;
@@ -42,21 +49,31 @@
   Only while open: setting `display` on a closed <dialog> would show it.
   A column of head / sheet / foot, where the sheet takes the free height.
 */
-#factcheck-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
+#pconvo-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
 /* The same dim as the map's, so switching between the two looks seamless. */
-#factcheck-dialog::backdrop { background: rgba(40,25,10,.55); }
+#pconvo-dialog::backdrop { background: rgba(40,25,10,.55); }
 /* The states set their own `display`; this keeps `hidden` in charge. */
-#factcheck-dialog [hidden] { display: none !important; }
+#pconvo-dialog [hidden] { display: none !important; }
 
-.fact-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.fact-head h2 {
+/*
+  The two modes. index.html holds every fixed word of both, side by side:
+  .for-comments (AI comments) and .for-hypotheses (Evaluating Hypotheses).
+  parseConvo.js puts .is-scientist on the window in Scientist Mode, and
+  this hides the other mode's half. The id in the selector makes these
+  win over any class that sets `display` (like the tables').
+*/
+#pconvo-dialog.is-scientist .for-comments,
+#pconvo-dialog:not(.is-scientist) .for-hypotheses { display: none; }
+
+.pconvo-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pconvo-head h2 {
   margin: 0;
   font-family: var(--font-hand-display); font-weight: 700;
   font-size: 30px; line-height: 1.1;
 }
 
 /* The middle of the card: one of loading / problem / table at a time. */
-.fact-sheet {
+.pconvo-sheet {
   position: relative;
   flex: 1;
   min-height: 0;                  /* lets it shrink, so the table can scroll */
@@ -64,19 +81,19 @@
 
 /* ---------- Loading and problem ---------- */
 
-.fact-state {
+.pconvo-state {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 16px;
   padding: 20px;
   text-align: center;
 }
-.fact-state p { margin: 0; font-size: 24px; line-height: 1.3; }
+.pconvo-state p { margin: 0; font-size: 24px; line-height: 1.3; }
 
 /*
   "Reading..." animation: three wavy purple lines written one after
   another, like someone jotting notes -- the paper version of Noa's
-  thinking dots.
+  thinking dots. The same in both modes.
 
   Each line is an SVG path with pathLength="1" (index.html), which tells
   the browser to measure it as 1 unit long whatever its real length. So a
@@ -104,7 +121,7 @@
 }
 
 /* A problem: the dotted red outline used for problems elsewhere. */
-.fact-state .fact-problem {   /* beats ".fact-state p" above */
+.pconvo-state .pconvo-problem {   /* beats ".pconvo-state p" above */
   max-width: 460px;
   padding: 16px 22px;
   border: 3px dotted var(--red);
@@ -112,29 +129,30 @@
   font-size: 21px;
 }
 
-/* ---------- The table ---------- */
+/* ---------- The table (both modes) ---------- */
 
 /* The scrolling part: only the table scrolls, the head and foot stay put. */
-.fact-scroll {
+.pconvo-scroll {
   position: absolute; inset: 0;
   overflow-y: auto;
   padding-right: 6px;             /* room between the text and the scrollbar */
 }
 
-.fact-table {
+.pconvo-table {
   width: 100%;
   border-collapse: collapse;
   /*
-    fixed layout: the column widths come from the <th>s below, not from
-    the text. Otherwise one long comment would squeeze the other column.
+    fixed layout: the column widths come from the <th>s, not from the
+    text. Otherwise one long row would squeeze the other columns.
   */
   table-layout: fixed;
   font-size: 20px;
   line-height: 1.3;
 }
-.fact-table th {
+.pconvo-table th {
   /* the header row stays visible while the rows scroll under it */
   position: sticky; top: 0;
+  z-index: 2;                     /* above the rows' lifted books (hypotheses.css) */
   background: var(--paper);
   padding: 2px 12px 8px;
   border-bottom: 2px solid rgba(61,36,16,.55);
@@ -142,42 +160,45 @@
   font-size: 21px;
   text-align: left;
 }
-.fact-table th:first-child { width: 42%; }   /* comments tend to be longer */
 
-.fact-table td {
+.pconvo-table td {
   padding: 10px 12px;
   border-bottom: 1.5px dashed rgba(61,36,16,.25);
   vertical-align: top;
   overflow-wrap: anywhere;        /* a very long word can't stretch the column */
 }
-.fact-table tr:last-child td { border-bottom: none; }
+.pconvo-table tr:last-child td { border-bottom: none; }
+
+/* When there's nothing to show: one quiet line across the columns... */
+.pconvo-empty { color: var(--ink-soft); text-align: center; }
+/* ...and, under the rows, when the AI ran out of room before the end. */
+.pconvo-cutoff { color: var(--ink-soft); text-align: center; font-size: 18px; }
+
+/* ---------- The AI comments' table ---------- */
+
+.comment-table th:first-child { width: 42%; }   /* comments tend to be longer */
 
 /* What was said, in quotation marks (added here, so the data stays clean). */
-.fact-said::before { content: "\201C"; }
-.fact-said::after  { content: "\201D"; }
+.pconvo-said::before { content: "\201C"; }
+.pconvo-said::after  { content: "\201D"; }
 
 /* The comments column: every comment in the same purple ink. */
-.fact-comment { color: var(--comment-ink); }
-
-/* When the AI had no comments: one quiet line across both columns... */
-.fact-empty { color: var(--ink-soft); text-align: center; }
-/* ...and, under the rows, when the AI ran out of room before the end. */
-.fact-cutoff { color: var(--ink-soft); text-align: center; font-size: 18px; }
+.pconvo-comment { color: var(--comment-ink); }
 
 /* ---------- The foot: the way to the map ---------- */
 
-.fact-foot {
+.pconvo-foot {
   display: flex; align-items: center; justify-content: flex-end;
   gap: 16px;
 }
-.fact-note { margin: 0; font-size: 18px; color: var(--ink-soft); }
+.pconvo-note { margin: 0; font-size: 18px; color: var(--ink-soft); }
 
 /* ---------- Narrow screens ---------- */
 @media (max-width: 760px) {
-  #factcheck-dialog { padding: 14px 14px 16px; }
-  .fact-head h2 { font-size: 24px; }
-  .fact-table { font-size: 17px; }
-  .fact-foot { flex-wrap: wrap; }
+  #pconvo-dialog { padding: 14px 14px 16px; }
+  .pconvo-head h2 { font-size: 24px; }
+  .pconvo-table { font-size: 17px; }
+  .pconvo-foot { flex-wrap: wrap; }
 }
 
 /* Respect "reduce motion": the lines stay written instead of animating. */

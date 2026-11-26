@@ -23,9 +23,9 @@
    ====================================================================== */
 /*
   It took over the old sign's slot in the desk grid, at the sign's height
-  (125px); since Challenge Mode it shares that slot with the slinky toggle
-  on its right (.top-row in challenge.css), and takes all the width the
-  toggle leaves. Darker wood inside, like the inside of the research tray,
+  (125px); it now shares that slot with the Scientist Mode flasks on its
+  left and the Challenge Mode slinky on its right (.top-row in
+  challenge.css), and takes all the width the two leave. Darker wood inside, like the inside of the research tray,
   with a lighter floor plank the drawers stand on.
 */
 .drawers {

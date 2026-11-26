@@ -4,10 +4,10 @@
   When a long enough conversation ends, review.js calls startMap(thread)
   here, and this file:
     1. sends the thread to POST /api/subgraph in the background, while you
-       read the fact check,
+       read the conversation window,
     2. opens the corkboard window when review.js asks (openMapWindow, after
-       the fact check's "See the map" button) -- "Noa is mapping..." if the
-       answer isn't back yet,
+       the conversation window's "See the map" button) -- "Noa is
+       mapping..." if the answer isn't back yet,
     3. pins the answer to the board: one paper note per topic, its AREA
        proportional to its share of the conversation, placed in rings
        around the main topic by how many Wikipedia links away it is, with
@@ -19,13 +19,13 @@
        the map; "Yes!" is reported as "map-talk-about" (review.js does the
        rest).
 
-  The fact check and the map are one "review", and review.js runs it --
-  including the rule for which conversations get a map. This file only
-  knows its own window, and reports what happens in it as events on
-  `document`: "map-back" (the "Back to the comments" button),
-  "map-closed" (the window closed, for any reason) and "map-talk-about"
-  (with the topic: "Yes!" in the question bubble). factcheck.js has the
-  same shape for the fact-check window.
+  The conversation window and the map are one "review", and review.js
+  runs it -- including the rule for which conversations get a map. This
+  file only knows its own window, and reports what happens in it as events
+  on `document`: "map-back" (the "Back" button), "map-closed" (the window
+  closed, for any reason) and "map-talk-about" (with the topic: "Yes!" in
+  the question bubble). parseConvo.js has the same shape for the
+  conversation window.
 
   The question bubble is the shared thought bubble (cloud.js, loaded
   before this file, opens it; cloud.css draws it).
@@ -829,19 +829,20 @@ questionYesButton.addEventListener("click", () => {
   document.dispatchEvent(new CustomEvent("map-talk-about", { detail: { topic: askedTopic } }));
 });
 
-// "Back to the comments": announce it; review.js does the switching.
+// "Back" (to the conversation window): announce it; review.js does the switching.
 mapBackButton.addEventListener("click", () => {
   document.dispatchEvent(new CustomEvent("map-back"));
 });
 
 /*
   "close" fires however the window closed: the knob, Esc (which <dialog>
-  handles by itself), or review.js switching back to the fact check. This
-  file doesn't decide what that means; it reports it, and review.js
-  decides (a switch, or the end of the review -- see review.js).
+  handles by itself), or review.js switching back to the conversation
+  window. This file doesn't decide what that means; it reports it, and
+  review.js decides (a switch, or the end of the review -- see review.js).
 
   Unlike Settings, clicking the dimmed backdrop does NOT close this
-  window (nor the fact check): a stray click shouldn't end the review.
+  window (nor the conversation window): a stray click shouldn't end the
+  review.
 
   Note that aborting (in cancelMap) only stops the BROWSER waiting. The
   server still finishes the AI call it already started; its answer is

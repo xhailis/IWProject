@@ -14,11 +14,15 @@ The whole server is one file on purpose. It only has these jobs:
   5. When a topic drawer is clicked, ask a small, cheap model for one
       random topic in that period of history -- or, in Challenge Mode,
       two different ones (POST /api/drawer).
-  6. When a conversation ends, ask the AI for comments on what was said,
-      returned as table rows (POST /api/factcheck; on screen it's called
-      "AI comments").
+  6. When a conversation ends, ask the AI to read it for the review
+      window (POST /api/parseConvo), in one of two modes: an AI's comments
+      on what was said ("AI comments"), or, in Scientist Mode, the claims
+      you made, as hypotheses ("Evaluating Hypotheses"). Both come back as
+      table rows.
+  7. When a hypothesis' Verify book is opened, answer one question about
+      it, strictly, or refuse it (POST /api/verify).
 
-All four AI calls go through one helper, call_model(), so the details of
+All the AI calls go through one helper, call_model(), so the details of
 talking to the Sandbox (and of reporting its failures) live in one place.
 
 """
@@ -106,43 +110,107 @@ SUBGRAPH_JSON_CONTRACT = (
     'Use canonical article titles, e.g. "Rayleigh scattering".'
 )
 
-# --- The AI comments (POST /api/factcheck) ----------------------------------
-# On screen this is "AI comments": a comment from an AI on each thing that was
-# said, with no right/wrong verdict (by decision, 2026-11). It started out as
-# a fact check, and the code's names (factcheck, FACTCHECK_...) were kept.
+# --- Reading a finished conversation (POST /api/parseConvo) ----------------
+# One route, two modes, picked by the browser with "scientist" (true/false):
+#   - off: "AI comments": a comment from an AI on each thing that was said,
+#     with no right/wrong verdict (by decision, 2026-11).
+#   - on (Scientist Mode): "Evaluating Hypotheses": the claims you made in
+#     the conversation, one per row.
+# It started out as a fact check (POST /api/factcheck) and was renamed
+# parseConvo, a name that fits both modes, when the second one arrived.
+# Both answers are rows under "rows", read by the same forgiving helper
+# (read_json_rows); only the fields of a row differ.
 #
 # Runs on every ended conversation with at least one reply. Same model as the
-# chat (by decision). No temperature, as for the other calls to this model
-# (it doesn't take one).
-FACTCHECK_MODEL_NAME = MODEL_NAME
+# chat, in both modes (by decision). No temperature, as for the other calls
+# to this model (it doesn't take one).
+PARSE_CONVO_MODEL_NAME = MODEL_NAME
 # Room for a long conversation's worth of rows. It was 3000, and long
 # conversations ran out of room mid-JSON (the reply was cut off, so it
 # couldn't be parsed). Only the tokens actually written are paid for, so a
 # high ceiling costs nothing on short conversations. If a reply still hits
-# it, parse_fact_rows() keeps every row that arrived complete.
-FACTCHECK_MAX_TOKENS = 8000
+# it, read_json_rows() keeps every row that arrived complete.
+PARSE_CONVO_MAX_TOKENS = 8000
 
-# The editable half: the instructions, in prompts/factcheck.txt.
-FACTCHECK_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "factcheck.txt")
+# The editable halves: each mode's instructions, in its own text file.
+COMMENTS_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "comments.txt")
+HYPOTHESES_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "hypotheses.txt")
 
-# The fixed half: the reply format parse_fact_rows() relies on. In code, not
-# in factcheck.txt, for the same reason as SUBGRAPH_JSON_CONTRACT: rewording
-# the prompt must never be able to break the parser.
+# The fixed halves: the reply format each parser relies on. In code, not in
+# the text files, for the same reason as SUBGRAPH_JSON_CONTRACT: rewording a
+# prompt must never be able to break its parser.
 #
-# Format only, on purpose: no "accurate / inaccurate", no null for "right".
-# Every citation simply comes with a comment. WHAT the comments should be
-# about is up to the instructions in factcheck.txt.
-FACTCHECK_JSON_CONTRACT = (
+# Format only, on purpose. WHAT the comments or the hypotheses should be is
+# up to the instructions in the text files. (For the comments that means no
+# "accurate / inaccurate", no null for "right": every citation simply comes
+# with a comment.)
+#
+# Both are a list of OBJECTS under "rows" (by decision): the rescue for a
+# reply that was cut off (complete_objects) reads objects, and a row can
+# grow more fields later.
+COMMENTS_JSON_CONTRACT = (
     "Respond with JSON only (no prose, no code fences), exactly: "
     '{"rows": [{"said": "<a citation from the conversation>", '
     '"comment": "<your comment on it>"}]} '
     "Every citation has a comment. "
     'If there is nothing in the conversation to comment on, respond {"rows": []}.'
 )
+HYPOTHESES_JSON_CONTRACT = (
+    "Respond with JSON only (no prose, no code fences), exactly: "
+    '{"rows": [{"hypothesis": "<one hypothesis>"}]} '
+    'If there are no hypotheses in the conversation, respond {"rows": []}.'
+)
 
-# What parse_fact_rows() trims off the ends of a citation. The page adds its
-# own quotation marks, so quotes the AI added would show up twice.
-CITATION_QUOTES = "\"\u201c\u201d"
+# What the parsers trim off the ends of a citation or a hypothesis. The page
+# adds its own quotation marks around a citation, so quotes the AI added
+# would show up twice; hypotheses are shown without any (by decision).
+QUOTE_MARKS = "\"\u201c\u201d"
+
+# What the window says when the AI's reply can't be read at all, per mode.
+COMMENTS_FORMAT_ERROR = "The AI's comments weren't in the expected format. Try again."
+HYPOTHESES_FORMAT_ERROR = "An error occurred with the format of the AI response. Try again."
+
+# --- Verify: one question about a hypothesis (POST /api/verify) -------------
+# The Verify window (Scientist Mode): you try to debunk one of your own
+# hypotheses with two questions to an AI that answers strictly, and only
+# what was asked. It refuses a question that asks for too many things, or
+# that asks about the hypothesis directly; a refusal doesn't use up one of
+# the two questions (by decision), so the page has to know about it: hence
+# the "refused" flag in the reply format below.
+#
+# Each question is asked on its own: the AI sees the hypothesis (so it can
+# refuse questions about it) and that one question, never the other
+# question or answer (by decision). The two-question limit itself is kept
+# by the page (verify.js), not here: this route answers one question.
+#
+# Same model as the chat (by decision), no temperature (it doesn't take one).
+VERIFY_MODEL_NAME = MODEL_NAME
+# A few strict sentences at most (by decision). A reply cut off at this
+# point can't be read (its JSON is broken), so the page offers "Try again".
+VERIFY_MAX_TOKENS = 400
+
+# The longest question the page lets you write (by decision). verify.js
+# has the same number (VERIFY_MAX_QUESTION_CHARS there must match).
+VERIFY_MAX_QUESTION_CHARS = 500
+# Hypotheses come from the AI (the hypotheses table), not from your typing;
+# this only stops something absurd being sent along.
+VERIFY_MAX_HYPOTHESIS_CHARS = 1000
+
+# The editable half: the instructions, in prompts/verify.txt.
+VERIFY_PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "verify.txt")
+
+# The fixed half: the reply format parse_verify_reply() relies on (by
+# decision: a JSON flag, not a marker word).
+VERIFY_JSON_CONTRACT = (
+    "Respond with JSON only (no prose, no code fences), exactly: "
+    '{"refused": false, "answer": "<your answer>"} '
+    "or, when you refuse the question: "
+    '{"refused": true, "answer": "<why, in one short sentence>"}'
+)
+
+# What the page says when the AI's reply can't be read (the same words as
+# the hypotheses' message, which Chris wrote).
+VERIFY_FORMAT_ERROR = "An error occurred with the format of the AI response. Try again."
 
 # --- The topic drawers (POST /api/drawer) -----------------------------------
 # A tiny job (name one topic in under three words), so a different, much
@@ -219,7 +287,7 @@ def call_model(model, messages, max_tokens, temperature=None, purpose="chat"):
     not "send the default".
 
     `purpose` only labels the log line, so the terminal says which feature
-    failed (chat, subgraph, factcheck or drawer).
+    failed (chat, subgraph, parseConvo, verify or drawer).
 
     Raises RuntimeError if the server isn't set up (no API key) and
     ModelCallError if the call itself fails or comes back empty.
@@ -432,24 +500,32 @@ def parse_topics(reply):
 
 
 # ---------------------------------------------------------------------------
-# The AI comments ("fact check" in the code): conversation in, table rows out
+# parseConvo: a finished conversation in, table rows out (AI comments, or
+# the hypotheses in Scientist Mode)
 # ---------------------------------------------------------------------------
 
-def load_factcheck_prompt():
-    """prompts/factcheck.txt plus the fixed JSON contract, read fresh each time.
+def load_parse_convo_prompt(scientist):
+    """One mode's prompt for /api/parseConvo, read fresh each time.
+
+      scientist False: prompts/comments.txt   + COMMENTS_JSON_CONTRACT
+      scientist True : prompts/hypotheses.txt + HYPOTHESES_JSON_CONTRACT
 
     Same split as the map's prompt: you edit the instructions in the text
     file (no restart needed); the format half stays in code.
     """
+    if scientist:
+        path, contract, job = HYPOTHESES_PROMPT_PATH, HYPOTHESES_JSON_CONTRACT, "find the hypotheses in a conversation"
+    else:
+        path, contract, job = COMMENTS_PROMPT_PATH, COMMENTS_JSON_CONTRACT, "comment on a conversation"
     try:
-        with open(FACTCHECK_PROMPT_PATH, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8") as f:
             instructions = f.read().strip()
     except FileNotFoundError:
         raise RuntimeError(
-            "Could not find prompts/factcheck.txt. The AI needs that file to "
-            "know how to comment on a conversation."
+            f"Could not find prompts/{os.path.basename(path)}. The AI needs "
+            f"that file to know how to {job}."
         )
-    return instructions + "\n\n" + FACTCHECK_JSON_CONTRACT
+    return instructions + "\n\n" + contract
 
 
 def complete_objects(text, start):
@@ -477,18 +553,18 @@ def complete_objects(text, start):
     return objects
 
 
-def parse_fact_rows(reply):
-    """Pull the table rows out of the AI's reply.
+def read_json_rows(reply):
+    """The list under "rows" in the AI's reply, read as forgivingly as possible.
 
-    Returns (rows, complete):
-      rows     : [{"said": str, "comment": str}, ...] in the AI's order.
-                 Every row has a comment: a citation without one is dropped
-                 (by decision -- a comment column with gaps would read like
-                 a silent verdict). An empty list is a valid answer: the AI
-                 found nothing to comment on.
+    Shared by both parseConvo parsers (comments and hypotheses): this part
+    doesn't care what a row holds, only how to get the list out. Each
+    parser then checks its own fields.
+
+    Returns (raw_rows, complete):
+      raw_rows : the list under "rows", its items not checked yet.
       complete : False if the reply was cut off part-way and these are only
                  the rows that arrived whole (see complete_objects).
-    Raises ValueError when nothing usable can be read at all.
+    Raises ValueError when no list can be read at all.
 
     Forgiving on purpose, because a model's "JSON only" isn't always:
       - it starts at the first "{", so a sentence or a ```json fence before
@@ -497,8 +573,7 @@ def parse_fact_rows(reply):
         a remark after the JSON doesn't matter either (even one with braces);
       - strict=False lets a raw line break inside a string through, which
         the strict JSON rules reject;
-      - a reply cut off at max_tokens still gives every complete row;
-      - each row is checked on its own; a malformed one is skipped.
+      - a reply cut off at max_tokens still gives every complete row.
     """
     start = reply.find("{")
     if start == -1:
@@ -518,6 +593,23 @@ def parse_fact_rows(reply):
     raw_rows = data.get("rows") if isinstance(data, dict) else None
     if not isinstance(raw_rows, list):
         raise ValueError("the reply has no 'rows' list")
+    return raw_rows, complete
+
+
+def parse_comment_rows(reply):
+    """Pull the AI comments out of the AI's reply (Scientist Mode off).
+
+    Returns (rows, complete):
+      rows     : [{"said": str, "comment": str}, ...] in the AI's order.
+                 Every row has a comment: a citation without one is dropped
+                 (by decision -- a comment column with gaps would read like
+                 a silent verdict). An empty list is a valid answer: the AI
+                 found nothing to comment on.
+      complete : see read_json_rows.
+    Raises ValueError when nothing usable can be read at all. Each row is
+    checked on its own; a malformed one is skipped.
+    """
+    raw_rows, complete = read_json_rows(reply)
 
     rows = []
     for item in raw_rows:
@@ -530,7 +622,7 @@ def parse_fact_rows(reply):
         said = next((item[key] for key in ("said", "citation", "quote") if key in item), None)
         if not isinstance(said, str):
             continue
-        said = said.strip().strip(CITATION_QUOTES).strip()
+        said = said.strip().strip(QUOTE_MARKS).strip()
         if not said:
             continue
 
@@ -547,6 +639,127 @@ def parse_fact_rows(reply):
     if raw_rows and not rows:
         raise ValueError("the reply contained no usable rows")
     return rows, complete
+
+
+def parse_hypothesis_rows(reply):
+    """Pull the hypotheses out of the AI's reply (Scientist Mode on).
+
+    Returns (rows, complete):
+      rows     : [{"hypothesis": str}, ...] in the AI's order. An empty list
+                 is a valid answer: no hypotheses in the conversation.
+      complete : see read_json_rows.
+    Raises ValueError when nothing usable can be read at all. Each row is
+    checked on its own; one without usable text is skipped.
+    """
+    raw_rows, complete = read_json_rows(reply)
+
+    rows = []
+    for item in raw_rows:
+        if not isinstance(item, dict):
+            continue
+        # "hypothesis" is the field the format line asks for; "claim" is
+        # accepted too, since the instructions may well talk about claims.
+        text = next((item[key] for key in ("hypothesis", "claim") if key in item), None)
+        if not isinstance(text, str):
+            continue
+        text = text.strip().strip(QUOTE_MARKS).strip()
+        if text:
+            rows.append({"hypothesis": text})
+
+    # Same rule as the comments: rows sent, none usable = a broken reply.
+    if raw_rows and not rows:
+        raise ValueError("the reply contained no usable rows")
+    return rows, complete
+
+
+# ---------------------------------------------------------------------------
+# Verify: a hypothesis and one question in, an answer (or a refusal) out
+# ---------------------------------------------------------------------------
+
+def load_verify_prompt():
+    """prompts/verify.txt plus the fixed JSON contract, read fresh each time.
+
+    Same split as the others: you edit the instructions in the text file
+    (no restart needed); the format half stays in code.
+    """
+    try:
+        with open(VERIFY_PROMPT_PATH, "r", encoding="utf-8") as f:
+            instructions = f.read().strip()
+    except FileNotFoundError:
+        raise RuntimeError(
+            "Could not find prompts/verify.txt. The AI needs that file to "
+            "know how to answer questions about a hypothesis."
+        )
+    return instructions + "\n\n" + VERIFY_JSON_CONTRACT
+
+
+def validate_verify_request(payload):
+    """Check what the browser sent to /api/verify.
+
+    Returns (hypothesis, question), both stripped, or raises ValueError with
+    a reason the page can show. Its own function for the same reason as
+    validate_messages: the route stays a straight story, and nothing
+    unchecked goes to a paid API.
+    """
+    if not isinstance(payload, dict):
+        raise ValueError("Request body must be JSON.")
+
+    hypothesis = payload.get("hypothesis")
+    question = payload.get("question")
+    if not isinstance(hypothesis, str) or not hypothesis.strip():
+        raise ValueError("Expected a hypothesis.")
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError("Write a question first.")
+
+    hypothesis, question = hypothesis.strip(), question.strip()
+    if len(hypothesis) > VERIFY_MAX_HYPOTHESIS_CHARS:
+        raise ValueError("That hypothesis is too long.")
+    if len(question) > VERIFY_MAX_QUESTION_CHARS:
+        raise ValueError(f"Questions can be at most {VERIFY_MAX_QUESTION_CHARS} characters.")
+    return hypothesis, question
+
+
+def verify_message(hypothesis, question):
+    """What the AI is sent: the hypothesis and the one question, labelled.
+
+    One user message, like transcript_of: the AI is handed material to
+    work on, not a conversation to carry on.
+    """
+    return f"Hypothesis: {hypothesis}\n\nQuestion: {question}"
+
+
+def parse_verify_reply(reply):
+    """Read {"refused": bool, "answer": str} out of the AI's reply.
+
+    Returns (refused, answer). Raises ValueError when it can't be read.
+
+    Forgiving in the same ways as read_json_rows (text before or after the
+    JSON, raw line breaks inside the answer), but there's no cut-off rescue:
+    a half-written answer isn't worth showing, so the page offers
+    "Try again" instead.
+      - "refused" missing counts as false (an answer); anything that isn't
+        true/false is a broken reply, since mistaking a refusal for an
+        answer (or the reverse) would cost you a question.
+      - "answer" must be real text, refused or not: a refusal needs its
+        reason too.
+    """
+    start = reply.find("{")
+    if start == -1:
+        raise ValueError("no JSON object in the reply")
+    try:
+        data, _ = json.JSONDecoder(strict=False).raw_decode(reply, start)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"broken JSON ({e.msg})")
+    if not isinstance(data, dict):
+        raise ValueError("the reply isn't a JSON object")
+
+    refused = data.get("refused", False)
+    if not isinstance(refused, bool):
+        raise ValueError("'refused' isn't true or false")
+    answer = data.get("answer")
+    if not isinstance(answer, str) or not answer.strip():
+        raise ValueError("no answer text")
+    return refused, answer.strip()
 
 
 # ---------------------------------------------------------------------------
@@ -803,12 +1016,18 @@ def subgraph():
     return jsonify(wiki_graph.build_subgraph(graph, topics))
 
 
-@app.route("/api/factcheck", methods=["POST"])
-def factcheck():
-    """Get an AI's comments on a finished conversation ("AI comments").
+@app.route("/api/parseConvo", methods=["POST"])
+def parse_convo():
+    """Read a finished conversation for the review window.
 
-        request  : {"messages": [...]}   the ended thread, same shape as /api/chat
-        response : {"rows": [{"said": str, "comment": str}], "complete": bool}
+        request  : {"messages": [...], "scientist": false}
+                   messages: the ended thread, same shape as /api/chat;
+                   scientist: Scientist Mode, true or false (optional,
+                   false when missing).
+        response : scientist false ("AI comments"):
+                     {"rows": [{"said": str, "comment": str}], "complete": bool}
+                   scientist true ("Evaluating Hypotheses"):
+                     {"rows": [{"hypothesis": str}], "complete": bool}
                    or {"error": str}
                    complete is False when the AI ran out of room and only
                    the rows before that point could be read.
@@ -816,7 +1035,7 @@ def factcheck():
     Like the map, the AI reads the conversation as one transcript (see
     transcript_of), so it analyses it instead of carrying it on as Noa.
     """
-    # --- 1. Validate the conversation (same rules as the chat) -------------
+    # --- 1. Validate the request (the conversation: same rules as the chat) --
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify({"error": "Request body must be JSON."}), 400
@@ -825,17 +1044,31 @@ def factcheck():
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
 
-    # --- 2. Ask the AI for its comments -------------------------------------
+    # Missing means off, so a request that doesn't mention it gets the AI
+    # comments. Anything but true/false is refused: a typo like "yes" should
+    # fail loudly, not quietly pick a mode.
+    scientist = payload.get("scientist", False)
+    if not isinstance(scientist, bool):
+        return jsonify({"error": '"scientist" must be true or false.'}), 400
+
+    # Everything that differs between the modes, picked once: the parser,
+    # the label for the terminal's log lines, and the "can't read it" message.
+    if scientist:
+        parse_rows, label, format_error = parse_hypothesis_rows, "hypotheses", HYPOTHESES_FORMAT_ERROR
+    else:
+        parse_rows, label, format_error = parse_comment_rows, "AI comments", COMMENTS_FORMAT_ERROR
+
+    # --- 2. Ask the AI ---------------------------------------------------------
     try:
-        system_prompt = load_factcheck_prompt()
+        system_prompt = load_parse_convo_prompt(scientist)
         reply = call_model(
-            FACTCHECK_MODEL_NAME,
+            PARSE_CONVO_MODEL_NAME,
             [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": transcript_of(messages)},
             ],
-            FACTCHECK_MAX_TOKENS,
-            purpose="factcheck",
+            PARSE_CONVO_MAX_TOKENS,
+            purpose=f"parseConvo, {label}",
         )
     except RuntimeError as e:
         return jsonify({"error": str(e)}), 500
@@ -844,18 +1077,56 @@ def factcheck():
 
     # --- 3. Read the rows out of the reply --------------------------------
     try:
-        rows, complete = parse_fact_rows(reply)
+        rows, complete = parse_rows(reply)
     except ValueError as e:
         # Log the raw reply: if a prompt edit breaks the format (or the
-        # reply was cut off at FACTCHECK_MAX_TOKENS), this shows it.
-        print(f"[AI comments] Could not read the AI's rows ({e}). Reply was:\n{reply}")
-        return jsonify({
-            "error": "The AI's comments weren't in the expected format. Try again."
-        }), 502
+        # reply was cut off at PARSE_CONVO_MAX_TOKENS), this shows it.
+        print(f"[parseConvo, {label}] Could not read the AI's rows ({e}). Reply was:\n{reply}")
+        return jsonify({"error": format_error}), 502
 
     if not complete:
-        print(f"[AI comments] The reply was cut off; showing the {len(rows)} complete row(s).")
+        print(f"[parseConvo, {label}] The reply was cut off; showing the {len(rows)} complete row(s).")
     return jsonify({"rows": rows, "complete": complete})
+
+
+@app.route("/api/verify", methods=["POST"])
+def verify():
+    """Answer one question about a hypothesis, strictly -- or refuse it.
+
+        request  : {"hypothesis": str, "question": str}
+        response : {"refused": bool, "answer": str}   answer = the reason when refused
+                   or {"error": str}
+    """
+    # --- 1. Validate -----------------------------------------------------------
+    try:
+        hypothesis, question = validate_verify_request(request.get_json(silent=True))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    # --- 2. Ask the AI ---------------------------------------------------------
+    try:
+        system_prompt = load_verify_prompt()
+        reply = call_model(
+            VERIFY_MODEL_NAME,
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": verify_message(hypothesis, question)},
+            ],
+            VERIFY_MAX_TOKENS,
+            purpose="verify",
+        )
+    except RuntimeError as e:
+        return jsonify({"error": str(e)}), 500
+    except ModelCallError as e:
+        return jsonify({"error": str(e)}), 502
+
+    # --- 3. Read the answer out of the reply -------------------------------
+    try:
+        refused, answer = parse_verify_reply(reply)
+    except ValueError as e:
+        print(f"[verify] Could not read the AI's reply ({e}). Reply was:\n{reply}")
+        return jsonify({"error": VERIFY_FORMAT_ERROR}), 502
+    return jsonify({"refused": refused, "answer": answer})
 
 
 @app.route("/api/drawer", methods=["POST"])

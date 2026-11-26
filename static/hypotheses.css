@@ -1,0 +1,182 @@
+/*
+  hypotheses.css -- what only the "Evaluating Hypotheses" table has (the
+  conversation window in Scientist Mode): its columns, the Verify books
+  and the "Still true?" pencil tickboxes.
+
+  Builds on parseConvo.css (the card, and the table both modes share), so
+  it's loaded after it: where the two set the same thing with equally
+  specific selectors (the cells' vertical-align), this file wins by
+  coming later. The rows are made by hypotheses.js.
+*/
+
+/* ---------- The columns ---------- */
+
+/*
+  Hypothesis takes whatever is left; Verify and Still true? are just wide
+  enough for their headings, centred. (table-layout: fixed, from
+  parseConvo.css, takes the widths from these headings.)
+*/
+.hypothesis-table th:nth-child(2) { width: 92px; text-align: center; }
+.hypothesis-table th:nth-child(3) { width: 118px; text-align: center; }
+
+/* Centred vertically, so a one-line hypothesis sits level with its 46px book. */
+.hypothesis-table td { vertical-align: middle; }
+
+/* The hypotheses: the AI rewrote them, so they're in its purple (by decision). */
+.hyp-text { color: var(--comment-ink); }
+.hyp-verify, .hyp-true { text-align: center; }
+
+/* ---------- Verify: a book, front cover facing you ---------- */
+
+/*
+  Three layers, back to front:
+    ::before      the back cover, a shade darker, showing on the right
+    ::after       the pages: a cream strip with page lines, between the covers
+    .book-cover   the front cover (a <span>), with the spine strip on its
+                  left and the "?"
+  --book is the cloth colour, set on each button by hypotheses.js. The
+  darker shades are the same colour under a see-through black, so every
+  colour gets matching shades without listing them.
+
+  The shadow is a drop-shadow filter, which follows the book's real
+  outline (all three layers), where a box-shadow would only follow the
+  button's rectangle.
+*/
+.verify-book {
+  --book: #7b2d26;                             /* only seen if the JS didn't set one */
+  position: relative;
+  width: 38px; height: 46px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  vertical-align: middle;
+  filter: drop-shadow(0 3px 2px rgba(60,35,10,.35));
+  transition: transform .15s, filter .15s;
+}
+.verify-book::before {                         /* the back cover */
+  content: "";
+  position: absolute; top: 2px; bottom: 0; left: 6px; right: 0;
+  border-radius: 2px 4px 4px 2px;
+  background: linear-gradient(rgba(0,0,0,.38), rgba(0,0,0,.38)), var(--book);
+}
+.verify-book::after {                          /* the pages */
+  content: "";
+  position: absolute; top: 4px; bottom: 3px; right: 2px; width: 6px;
+  border-radius: 0 2px 2px 0;
+  background: repeating-linear-gradient(90deg, #f6eedc 0 1px, #d8cbb0 1px 2px);
+}
+.book-cover {
+  position: absolute; top: 0; bottom: 2px; left: 0; right: 6px;
+  z-index: 1;                                  /* in front of the pages (::after comes later) */
+  display: grid; place-items: center;
+  padding-left: 5px;                           /* centres the "?" on the cover, not the spine */
+  border-radius: 2px 4px 4px 2px;
+  background:
+    /* the spine strip, and the crease where the cover bends */
+    linear-gradient(90deg, rgba(0,0,0,.30) 0 5px, rgba(255,255,255,.16) 5px 6px, transparent 6px),
+    /* light falling across the cloth from the top left */
+    linear-gradient(155deg, rgba(255,255,255,.16), transparent 45%, rgba(0,0,0,.14)),
+    var(--book);
+  color: #fff;
+  /* handwritten but clean: the headings' font, bold (by decision) */
+  font-family: var(--font-hand-display);
+  font-weight: 700;
+  font-size: 26px; line-height: 1;
+  text-shadow: 0 1px 0 rgba(0,0,0,.3);
+}
+
+/*
+  Hover: the book lifts and tilts, with a longer, softer shadow.
+  Press: it's pushed flat against the table (same feel as the stuck? note).
+*/
+.verify-book:hover {
+  transform: translateY(-3px) rotate(-5deg);
+  filter: drop-shadow(0 8px 6px rgba(60,35,10,.3));
+}
+.verify-book:active {
+  transform: translateY(1px);
+  filter: drop-shadow(0 1px 1px rgba(60,35,10,.4));
+}
+
+/*
+  Verified (both questions answered; hypotheses.js adds .is-verified on
+  verify.js's "verify-done"): the end of a deep red ribbon hangs out of the
+  bottom of the book, like the encyclopedia's (by decision). It hangs below
+  the cover, so it never covers the "?".
+*/
+.verify-book.is-verified .book-cover::after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 3px);
+  left: 19px;
+  width: 7px; height: 14px;
+  background: linear-gradient(90deg, rgba(0,0,0,.25), transparent 40%, rgba(255,255,255,.14) 60%, rgba(0,0,0,.2)), #8e1b1b;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 4px), 0 100%);   /* the V-cut end */
+}
+
+/* ---------- Still true?: a pencil tickbox ---------- */
+
+/*
+  A real <input type="checkbox">, hidden (style.css's .visually-hidden) but
+  still there for the keyboard and screen readers, followed by its pencil
+  drawing. The drawing follows the input's state with :checked, so no
+  JavaScript is needed to tick or untick it.
+*/
+.still-true {
+  --pencil: #686b70;                           /* graphite grey: about 5:1 on the paper */
+  position: relative;                          /* holds the hidden input */
+  display: inline-block;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.still-true svg { display: block; width: 40px; height: 40px; overflow: visible; }
+.still-true path {
+  fill: none;
+  stroke: var(--pencil);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tick-box { stroke-width: 1.9; transition: fill .15s; }
+.tick-box-again { stroke-width: 1.1; opacity: .45; }          /* the lighter second pass */
+.still-true:hover .tick-box { fill: rgba(104,107,112,.08); }
+
+/*
+  The tick. pathLength="1" (hypotheses.js) makes it 1 unit long, so with
+  a dash of 1: dashoffset 1 = not drawn, 0 = fully drawn.
+  Ticking: drawn in, 0.2 s.
+  Unticking: fades out, THEN the dash jumps back to "not drawn" (that
+  0s transition waits .15s for the fade), so it never visibly rewinds.
+*/
+.tick-mark {
+  stroke-width: 2.6;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: opacity .15s, stroke-dashoffset 0s .15s;
+}
+.still-true input:checked + svg .tick-mark {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition: stroke-dashoffset .2s ease-out;
+}
+
+/* The hidden input can't show the focus ring itself, so its drawing does. */
+.still-true input:focus-visible + svg {
+  outline: 3px solid var(--mag-you);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 760px) {
+  .hypothesis-table th:nth-child(2) { width: 70px; }
+  .hypothesis-table th:nth-child(3) { width: 84px; }
+}
+
+/* Respect "reduce motion": the book and the tick change at once instead of moving. */
+@media (prefers-reduced-motion: reduce) {
+  .verify-book { transition: none; }
+  .tick-mark,
+  .still-true input:checked + svg .tick-mark { transition: none; }
+}

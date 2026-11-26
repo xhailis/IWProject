@@ -9,7 +9,7 @@
        with an "endConvo" event, and this file listens for it.
     4. Hand the finished thread on: after saving it, this file announces
        "conversation-saved" (with the thread attached) for anyone who
-       wants it -- today, review.js (the AI comments and the map).
+       wants it -- today, review.js (the conversation window and the map).
     5. startTopicChat(topic): put "Did you know that [topic]... (hint)"
        into the doodle pad. The topic drawers and the map's "talk about
        this?" question both use it, so the wording lives here, once.

@@ -9,12 +9,13 @@
 */
 
 /* ======================================================================
-   1. The top row: drawers + toggle
+   1. The top row: flasks + drawers + toggle
    ====================================================================== */
 /*
   The row takes the grid's "drawers" slot (the shelf used to take it
-  itself) and puts the shelf and the toggle side by side; the shelf gets
-  all the width the toggle doesn't use.
+  itself) and puts the Scientist Mode flasks (scientist.css), the shelf
+  and the toggle side by side; the shelf gets all the width the two toys
+  don't use.
 */
 .top-row {
   grid-area: drawers;
@@ -27,20 +28,13 @@
    2. The toggle: a slinky on two steps
    ====================================================================== */
 /*
-  The whole box is one <button role="switch">. It's set in the desk like
-  the shelf: a darker wooden hollow with a lit edge, the same height.
+  The whole box is one <button role="switch">, set in the desk as a
+  wooden hollow (.desk-hollow in style.css, shared with the flasks).
 */
 .challenge-toggle {
-  flex: none;
-  width: 150px; height: 125px;
+  width: 150px;
   padding: 0;
-  border: none; border-radius: 10px;
-  background: var(--grain-v), linear-gradient(90deg, #c38f55, #d2a36a 45%, #c38f55);
-  box-shadow:
-    inset 0 7px 12px rgba(70,40,12,.45),
-    0 0 0 3px var(--wood-deep),
-    0 0 0 5px rgba(255,255,255,.28),
-    0 3px 6px 3px rgba(60,35,10,.25);
+  border: none;
   cursor: pointer;
 }
 .challenge-toggle svg { display: block; width: 100%; height: 100%; overflow: visible; }

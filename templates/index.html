@@ -6,14 +6,17 @@
   <title>Learn!</title>
 
   <!--
-    Handwriting and block-letter fonts from Google Fonts. The app already
-    needs the internet to reach Noa, so this adds no new requirement. If the
-    fonts can't load, every font-family in the CSS lists fallbacks (Chalkboard,
-    Comic Sans, Georgia...) so the page still reads fine.
+    Handwriting and block-letter fonts from Google Fonts, plus Libre
+    Baskerville, the printed-book font of the Verify window's encyclopedia
+    (regular, bold for its drop caps, italic for its questions). The app
+    already needs the internet to reach Noa, so this adds no new
+    requirement. If the fonts can't load, every font-family in the CSS lists
+    fallbacks (Chalkboard, Comic Sans, Georgia...) so the page still reads
+    fine.
   -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Domine:wght@700&family=Kalam:wght@400;700&family=Patrick+Hand&family=Permanent+Marker&family=Poppins:wght@500;600&family=Reenie+Beanie&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Domine:wght@700&family=Kalam:wght@400;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Patrick+Hand&family=Permanent+Marker&family=Poppins:wght@500;600&family=Reenie+Beanie&display=swap">
 
   <!--
     url_for('static', filename=...) is Flask's way of building the URL to a
@@ -38,11 +41,14 @@
   {% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='eraser.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='subgraph.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='factcheck.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='parseConvo.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='hypotheses.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='verify.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='cloud.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='drawers.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='stuck.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='challenge.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='scientist.css') }}">
 </head>
 <body>
 {#
@@ -70,14 +76,14 @@
     (the body's background). Inside the desk's rim, a CSS grid places the
     pieces as if they were dropped into slots:
 
-        topic drawers + Challenge Mode slinky
+        Scientist Mode flasks + topic drawers + Challenge Mode slinky
         magnetic board (the chat)
         "stuck?" note + doodle pad (the input)
 
     With the research tools switched on, the tray runs down the left side
     of all three (that grid is in research.css):
 
-        tray   | topic drawers + Challenge Mode slinky
+        tray   | flasks + topic drawers + slinky
         tray   | magnetic board (the chat)
         tray   | "stuck?" note + doodle pad (the input)
   -->
@@ -133,11 +139,107 @@
       {% endif %}
 
       <!--
-        The top row: the shelf of topic drawers, then the Challenge Mode
-        toggle on its right (challenge.js / challenge.css). The row takes
-        the grid's "drawers" slot and puts the two side by side.
+        The top row: the Scientist Mode flasks (scientist.js / .css), the
+        shelf of topic drawers, then the Challenge Mode toggle
+        (challenge.js / .css). The row takes the grid's "drawers" slot and
+        puts the three side by side; the shelf takes the width the two
+        toys leave.
       -->
       <div class="top-row">
+
+        <!--
+          Scientist mode: three flasks in a wooden hollow, left of the
+          drawers (scientist.js / scientist.css). The middle one holds the
+          mode: grey liquid when off, the slinky's rainbow (swirling) when
+          on. The red flask on the left pours it grey (off), the green one
+          on the right pours it rainbow (on); clicking the middle one makes
+          it bubble.
+
+          The drawing is one SVG; the three clickable areas are plain HTML
+          <button>s laid over it (an SVG shape can't be a real button), each
+          with a hidden name for screen readers and no visible label or
+          tooltip (by decision). scientist.js only adds and removes classes
+          on the box; every movement is a @keyframes rule in scientist.css.
+        -->
+        <div class="scientist-box desk-hollow" id="scientist-box" role="group" aria-label="Scientist mode (off)">
+          <svg class="lab" viewBox="0 0 200 125" aria-hidden="true" focusable="false">
+            <defs>
+              <!-- the inside of the round-bottom flask: bulb + neck -->
+              <clipPath id="centre-inside">
+                <circle cx="100" cy="90" r="23"/>
+                <rect x="95.5" y="36" width="9" height="40"/>
+              </clipPath>
+              <!-- the inside of each conical flask -->
+              <clipPath id="left-inside"><path d="M18,117 Q16,117 17,114 L27,84 L27,73 L37,73 L37,84 L47,114 Q48,117 46,117 Z"/></clipPath>
+              <clipPath id="right-inside"><path d="M154,117 Q152,117 153,114 L163,84 L163,73 L173,73 L173,84 L183,114 Q184,117 182,117 Z"/></clipPath>
+            </defs>
+
+            <!-- The red flask (left): pours grey, turning scientist mode off. -->
+            <g class="side-hover side-hover-left">
+              <g class="side-flask side-left">
+                <g clip-path="url(#left-inside)">
+                  <rect class="side-liquid" x="10" y="96" width="44" height="30" style="fill: var(--lab-red)"/>
+                </g>
+                <path class="glass" d="M18,117 Q16,117 17,114 L27,84 L27,73 L25,71 L39,71 L37,73 L37,84 L47,114 Q48,117 46,117 Z"/>
+                <path class="shine" d="M24,110 L30,90"/>
+              </g>
+            </g>
+            <!-- its stream, from the tipped mouth down into the middle flask -->
+            <path class="stream stream-left" pathLength="1" d="M94,31 Q99,33 100,42 L100,80" style="stroke: var(--lab-red)"/>
+
+            <!-- The green flask (right): pours rainbow, turning scientist mode on. -->
+            <g class="side-hover side-hover-right">
+              <g class="side-flask side-right">
+                <g clip-path="url(#right-inside)">
+                  <rect class="side-liquid" x="146" y="96" width="44" height="30" style="fill: var(--lab-green)"/>
+                </g>
+                <path class="glass" d="M154,117 Q152,117 153,114 L163,84 L163,73 L161,71 L175,71 L173,73 L173,84 L183,114 Q184,117 182,117 Z"/>
+                <path class="shine" d="M160,110 L166,90"/>
+              </g>
+            </g>
+            <path class="stream stream-right" pathLength="1" d="M106,31 Q101,33 100,42 L100,80" style="stroke: var(--lab-green)"/>
+
+            <!-- The round-bottom flask (middle): the mode itself. -->
+            <g class="centre-hover">
+              <g clip-path="url(#centre-inside)">
+                <g class="centre-liquid">
+                  <rect class="liquid-grey" x="70" y="74" width="60" height="56"/>
+                  <!-- the rainbow: six wavy bands that slide sideways at different speeds -->
+                  <g class="liquid-rainbow">
+                <path class="band band-5" style="fill: var(--purple)" d="M40,74.0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 L184,130 L40,130 Z"/>
+                <path class="band band-4" style="fill: var(--blue)" d="M40,80.5 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 L184,130 L40,130 Z"/>
+                <path class="band band-3" style="fill: var(--green)" d="M40,87.0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 L184,130 L40,130 Z"/>
+                <path class="band band-2" style="fill: var(--yellow)" d="M40,93.5 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 L184,130 L40,130 Z"/>
+                <path class="band band-1" style="fill: var(--orange)" d="M40,100.0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 L184,130 L40,130 Z"/>
+                <path class="band band-0" style="fill: var(--red)" d="M40,106.5 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 q6,-1.6 12,0 q6,1.6 12,0 L184,130 L40,130 Z"/>
+                  </g>
+                </g>
+                <!-- bubbles rising through the liquid (when clicked) -->
+                <g class="bubbles">
+                  <circle cx="91" cy="108" r="2.2"/><circle cx="104" cy="111" r="1.6"/><circle cx="97" cy="104" r="2.6"/>
+                  <circle cx="110" cy="102" r="1.8"/><circle cx="88" cy="96" r="1.5"/><circle cx="101" cy="98" r="2"/>
+                </g>
+              </g>
+              <path class="glass" d="M95,38 L95,66.5 A23.5,23.5 0 1 0 105,66.5 L105,38 L107.5,35 L92.5,35 Z"/>
+              <path class="shine" d="M84,82 Q81,90 85,100"/>
+              <!-- a few bubbles that escape out of the neck and pop -->
+              <g class="escape-bubbles">
+                <circle cx="99" cy="70" r="1.8"/><circle cx="101.5" cy="70" r="1.4"/><circle cx="100" cy="70" r="2.1"/>
+              </g>
+              <!-- turning rainbow: a puff from the neck and little electric zigzags -->
+              <g class="puff"><circle cx="100" cy="30" r="5"/><circle cx="94" cy="27" r="3.5"/><circle cx="106" cy="26" r="4"/></g>
+              <g class="sparks">
+                <polyline points="80,58 85,62 82,66 88,70"/>
+                <polyline points="120,56 115,61 119,64 113,69"/>
+                <polyline points="86,44 90,48 87,51 92,54"/>
+                <polyline points="114,44 110,48 113,51 108,55"/>
+              </g>
+            </g>
+          </svg>
+          <button type="button" class="lab-button lab-left" id="lab-left" aria-label="Turn scientist mode off"></button>
+          <button type="button" class="lab-button lab-centre" id="lab-centre" aria-label="Bubble"></button>
+          <button type="button" class="lab-button lab-right" id="lab-right" aria-label="Turn scientist mode on"></button>
+        </div>
         <!--
           The topic drawers: a shelf of toy drawers, one per period of
           history. Written straight from DEFAULT_TOPICS in settings.py by this
@@ -169,7 +271,7 @@
           challenge.js draws the rings into #slinky-rings and walks them
           from the left step (off) to the right one (on).
         -->
-        <button type="button" class="challenge-toggle" id="challenge-toggle" role="switch" aria-checked="false" aria-label="Challenge mode">
+        <button type="button" class="challenge-toggle desk-hollow" id="challenge-toggle" role="switch" aria-checked="false" aria-label="Challenge mode">
           <svg viewBox="0 0 150 125" aria-hidden="true" focusable="false">
             <defs>
               <linearGradient id="step-wood" x1="0" y1="0" x2="0" y2="1">
@@ -313,67 +415,131 @@
   {% endif %}
 
   <!--
-    The AI comments: a plain paper card, opened (by review.js) when a
-    conversation with at least one message each from you and Noa is
-    wiped. An AI comments on what was said, with no right/wrong verdict.
-    (It started out as a fact check, so its ids, files and route still say
-    "factcheck".) Like the map below, it shows one state at a time --
-    reading / problem / table -- and factcheck.js switches between them
-    with the `hidden` attribute. Its foot leads to the map; the map's foot
-    leads back here.
+    The conversation window ("parseConvo"; "pconvo" in ids and classes): a
+    plain paper card, opened (by review.js) when a conversation with at
+    least one message each from you and Noa is wiped. It shows what an AI
+    made of the conversation, in one of two modes, picked by review.js
+    when the review starts:
+      - AI comments (Scientist Mode off): what was said, and an AI's
+        comment on it, with no right/wrong verdict. Rows by parseConvo.js.
+      - Evaluating Hypotheses (Scientist Mode on): your claims, each with
+        a Verify book and a "Still true?" tickbox. Rows by hypotheses.js.
+        A book opens the Verify window (below) in this one's place.
+    Every fixed word of both modes is written here side by side, marked
+    .for-comments or .for-hypotheses; parseConvo.js puts .is-scientist on
+    the window and parseConvo.css hides the other mode's half. Each mode
+    has its own table.
+    (It started out as a fact check, "factcheck", and was renamed.)
+    Like the map below, it shows one state at a time -- reading / problem /
+    table -- and parseConvo.js switches between them with the `hidden`
+    attribute. Its foot leads to the map; the map's foot leads back here.
   -->
-  <dialog id="factcheck-dialog" aria-labelledby="factcheck-title">
-    <div class="fact-head">
-      <h2 id="factcheck-title">AI comments</h2>
-      <button type="button" class="knob-close" id="factcheck-close" aria-label="Close the AI comments">&#x2715;</button>
+  <dialog id="pconvo-dialog" aria-labelledby="pconvo-title">
+    <div class="pconvo-head">
+      <h2 id="pconvo-title"><span class="for-comments">AI comments</span><span class="for-hypotheses">Evaluating Hypotheses</span></h2>
+      <!--
+        The knob's name is its hidden text, not an aria-label, so it can
+        follow the mode like the title does. (A part hidden with
+        display: none doesn't count towards a name.)
+      -->
+      <button type="button" class="knob-close" id="pconvo-close"><span aria-hidden="true">&#x2715;</span><span class="visually-hidden">Close <span class="for-comments">the AI comments</span><span class="for-hypotheses">Evaluating Hypotheses</span></span></button>
     </div>
 
-    <div class="fact-sheet">
+    <div class="pconvo-sheet">
       <!--
         1. Waiting for the AI: three wavy lines of "writing" drawing
-           themselves (factcheck.css). pathLength="1" lets the CSS treat
+           themselves (parseConvo.css). pathLength="1" lets the CSS treat
            each line as exactly 1 unit long, whatever its real length.
       -->
-      <div class="fact-state" id="factcheck-loading" role="status" hidden>
+      <div class="pconvo-state" id="pconvo-loading" role="status" hidden>
         <svg class="pen-squiggles" viewBox="0 0 120 52" aria-hidden="true">
           <path pathLength="1" d="M10 12 q5 -6 10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0"/>
           <path pathLength="1" d="M10 26 q5 -6 10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0 t10 0"/>
           <path pathLength="1" d="M10 40 q5 -6 10 0 t10 0 t10 0 t10 0 t10 0 t10 0"/>
         </svg>
-        <p>Reading the conversation&hellip;</p>
+        <p><span class="for-comments">Reading the conversation&hellip;</span><span class="for-hypotheses">Gathering your hypotheses&hellip;</span></p>
       </div>
 
       <!-- 2. Something went wrong. -->
-      <div class="fact-state" id="factcheck-problem" role="alert" hidden>
-        <p class="fact-problem" id="factcheck-problem-text"></p>
-        <button type="button" class="block-button" id="factcheck-retry">Try again</button>
+      <div class="pconvo-state" id="pconvo-problem" role="alert" hidden>
+        <p class="pconvo-problem" id="pconvo-problem-text"></p>
+        <button type="button" class="block-button" id="pconvo-retry">Try again</button>
       </div>
 
-      <!-- 3. The table. Rows are added by factcheck.js. -->
-      <div class="fact-scroll" id="factcheck-result" hidden>
-        <table class="fact-table">
+      <!-- 3. The table: one per mode, only the current mode's shows. -->
+      <div class="pconvo-scroll" id="pconvo-result" hidden>
+        <!-- AI comments. Rows are added by parseConvo.js. -->
+        <table class="pconvo-table comment-table for-comments">
           <thead>
             <tr><th scope="col">What was said</th><th scope="col">Comments from an AI</th></tr>
           </thead>
-          <tbody id="factcheck-rows"></tbody>
+          <tbody id="pconvo-rows"></tbody>
+        </table>
+        <!-- Evaluating Hypotheses. Rows are added by hypotheses.js. -->
+        <table class="pconvo-table hypothesis-table for-hypotheses">
+          <thead>
+            <tr><th scope="col">Hypothesis</th><th scope="col">Verify</th><th scope="col">Still true?</th></tr>
+          </thead>
+          <tbody id="hypothesis-rows"></tbody>
         </table>
       </div>
     </div>
 
-    <div class="fact-foot">
+    <div class="pconvo-foot">
       <!--
         Why the map button is disabled, when it is. The text comes from
         review.js, which owns the rule ("at least 3 of your messages").
       -->
-      <p class="fact-note" id="factcheck-map-note" hidden></p>
-      <button type="button" class="block-button" id="factcheck-to-map">See the map &rarr;</button>
+      <p class="pconvo-note" id="pconvo-map-note" hidden></p>
+      <button type="button" class="block-button" id="pconvo-to-map">See the map &rarr;</button>
+    </div>
+  </dialog>
+
+  <!--
+    The Verify window (Scientist Mode): opened from a hypothesis' Verify book,
+    in place of the conversation window (review.js swaps them), and left
+    with its X, back to the table. verify.js fills and runs it; verify.css
+    draws it. The same paper card, bigger, holding:
+      - the hypothesis (verify.js; the quotation marks come from the CSS),
+      - the two instruction paragraphs (Chris's words),
+      - an index card to write a question on ("Look it up"), gone once
+        both answers are in,
+      - an open encyclopedia, its cover the colour of the book you clicked,
+        with one page per question.
+    Only the X closes it: closedby="none" turns off Esc and clicks outside
+    where browsers know the attribute; verify.js covers the rest.
+  -->
+  <dialog id="verify-dialog" aria-labelledby="verify-hypothesis" aria-describedby="verify-rules" closedby="none">
+    <div class="verify-head">
+      <p class="verify-hypothesis" id="verify-hypothesis"></p>
+      <button type="button" class="knob-close" id="verify-close"><span aria-hidden="true">&#x2715;</span><span class="visually-hidden">Close, back to the hypotheses</span></button>
+    </div>
+
+    <div class="verify-rules" id="verify-rules">
+      <p>You have two questions to ask an AI, which has been specifically instructed to strictly answer your question. The AI will not provide any information, tangential or not, which does not exactly answer your question. It has also been instructed to reject questions that ask for too many things. You may also not ask about the hypotheses directly.</p>
+      <p>Your task is to try to debunk your own hypothesis. Remember you have two questions to ask the AI. What piece of information would lead to you gaining a lot more confidence either for, or against your hypothesis?</p>
+    </div>
+
+    <!-- The index card. Its maxlength is set by verify.js (VERIFY_MAX_QUESTION_CHARS). -->
+    <form class="index-card" id="verify-card">
+      <textarea id="verify-input" rows="2" placeholder="Write your question here..." aria-label="Your question"></textarea>
+      <button type="submit" class="block-button" id="verify-ask">Look it up</button>
+    </form>
+
+    <!-- The encyclopedia: question 1 on the left page, question 2 on the right. -->
+    <div class="encyclopedia">
+      <div class="book-spread" id="verify-spread">
+        <article class="book-page left" id="verify-page-1" aria-label="Question 1"></article>
+        <article class="book-page right" id="verify-page-2" aria-label="Question 2"></article>
+      </div>
+      <span class="ribbon" aria-hidden="true"></span>
     </div>
   </dialog>
 
   <!--
     The conversation map: a corkboard in a wooden frame. Its data is
-    fetched in the background while you read the fact check, and the
-    window opens from the fact check's "See the map" button (review.js
+    fetched in the background while you read the conversation window, and
+    the window opens from that window's "See the map" button (review.js
     runs both). The board shows one state at a time -- mapping / problem /
     map -- and subgraph.js switches between them with the `hidden`
     attribute.
@@ -411,9 +577,12 @@
       </div>
     </div>
 
-    <!-- Always shown: the way back to the AI comments (review.js switches). -->
+    <!--
+      Always shown: the way back to the conversation window (review.js
+      switches). Just "Back", so it fits both modes (by decision).
+    -->
     <div class="cork-nav">
-      <button type="button" class="block-button" id="subgraph-back">&larr; Back to the comments</button>
+      <button type="button" class="block-button" id="subgraph-back">&larr; Back</button>
     </div>
   </dialog>
 
@@ -552,7 +721,7 @@
     in this order, which matters:
       - callModel.js defines `callModel()`, the one way the page asks the
         AI for anything; chat.js, drawers.js, subgraph.js and
-        factcheck.js all use it,
+        parseConvo.js all use it,
         so it comes first.
       - settings.js creates `appSettings` and `openSettings()`, which
         research.js and pinball.js use, so it comes before them. All three
@@ -567,14 +736,26 @@
       - challenge.js (the slinky toggle and the goal note) has to run
         before drawers.js: drawers.js calls its challengeModeIsOn() and
         pinGoalNote().
+      - scientist.js (the flasks) needs nothing; it sits next to
+        challenge.js because the two are alike. review.js reads its
+        scientistModeIsOn() when a conversation ends.
       - drawers.js needs callModel.js, chat.js (startTopicChat, which fills
         the doodle pad), cloud.js and challenge.js before it.
       - stuck.js (the "stuck?" note) doesn't do anything yet; it comes
         after callModel.js in case its feature ever asks the AI.
+      - hypotheses.js (the rows of the Scientist Mode table) comes before
+        parseConvo.js, which calls its renderHypothesisRows(). It calls
+        nothing back.
+      - verify.js (the Verify window) needs callModel.js; review.js calls
+        its openVerifyWindow() etc., so it comes before review.js. It
+        talks to hypotheses.js only through events.
       - review.js comes last: it runs the review after a conversation
-        ends, calling functions from factcheck.js and subgraph.js (which
-        never call it, or each other: they only fire events). It also
-        calls startTopicChat() when "Yes!" is picked in the map's question.
+        ends, calling functions from parseConvo.js, subgraph.js and
+        verify.js (which never call it, or each other: they only fire
+        events) and asking
+        scientist.js which mode the conversation window should be in. It
+        also calls startTopicChat() when "Yes!" is picked in the map's
+        question.
       - D3 (the graph-drawing library) must come before subgraph.js, which
         uses its global `d3`. It is loaded from the jsDelivr CDN at an
         exact version (7.9.0), so an update to D3 can never change the map
@@ -592,11 +773,14 @@
   <script src="{{ url_for('static', filename='eraser.js') }}"></script>
   <script src="{{ url_for('static', filename='cloud.js') }}"></script>
   <script src="{{ url_for('static', filename='challenge.js') }}"></script>
+  <script src="{{ url_for('static', filename='scientist.js') }}"></script>
   <script src="{{ url_for('static', filename='drawers.js') }}"></script>
   <script src="{{ url_for('static', filename='stuck.js') }}"></script>
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
   <script src="{{ url_for('static', filename='subgraph.js') }}"></script>
-  <script src="{{ url_for('static', filename='factcheck.js') }}"></script>
+  <script src="{{ url_for('static', filename='hypotheses.js') }}"></script>
+  <script src="{{ url_for('static', filename='parseConvo.js') }}"></script>
+  <script src="{{ url_for('static', filename='verify.js') }}"></script>
   <script src="{{ url_for('static', filename='review.js') }}"></script>
 </body>
 </html>

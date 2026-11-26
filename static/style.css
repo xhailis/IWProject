@@ -181,8 +181,8 @@ button { font: inherit; }
 
 /*
   Close button for the overlays: a turned wooden knob with an ✕ burned in.
-  Shared because three dialogs use it (Settings, the fact check and the
-  conversation map).
+  Shared because three dialogs use it (Settings, the conversation window
+  and the conversation map).
 */
 .knob-close {
   flex: none;
@@ -199,8 +199,8 @@ button { font: inherit; }
 
 /*
   A wooden block you press, like the Settings "Add" brick: "Try again",
-  "See the map", "Back to the fact check". Shared because both the fact
-  check and the map use it.
+  "See the map", "Back". Shared because both the conversation window and
+  the map use it.
 */
 .block-button {
   padding: 8px 22px 9px;
@@ -224,6 +224,24 @@ button { font: inherit; }
   cursor: not-allowed;
   transform: none;
   box-shadow: inset 0 2px 0 rgba(255,255,255,.6), 0 3px 0 var(--wood-edge);
+}
+
+/*
+  A hollow sunk into the desk: darker wood with grain running down, a
+  dark gap and a lit edge around it, 125px tall like the drawers' shelf.
+  Shared by the two toys either side of the shelf: the scientist's flasks
+  (left) and the Challenge Mode slinky (right). Each sets its own width.
+*/
+.desk-hollow {
+  flex: none;
+  height: 125px;
+  border-radius: 10px;
+  background: var(--grain-v), linear-gradient(90deg, #c38f55, #d2a36a 45%, #c38f55);
+  box-shadow:
+    inset 0 7px 12px rgba(70,40,12,.45),
+    0 0 0 3px var(--wood-deep),
+    0 0 0 5px rgba(255,255,255,.28),
+    0 3px 6px 3px rgba(60,35,10,.25);
 }
 
 /*

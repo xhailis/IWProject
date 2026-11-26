@@ -1,0 +1,1 @@
+List the hypotheses (claims, facts and theories) that the person labelled "You" made in this conversation, each rewritten as a sentence that makes sense on its own.

@@ -269,7 +269,7 @@
   transform: rotate(var(--tilt, 0deg));
 }
 
-/* The row under everything with "Back to the fact check". */
+/* The row under everything with "Back" (to the conversation window). */
 .cork-nav { display: flex; }
 
 /* ---------- Narrow screens ---------- */
