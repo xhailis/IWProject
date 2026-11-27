@@ -1,6 +1,6 @@
 /*
   subgraph.css -- the conversation map window: a corkboard in a wooden
-  frame, with paper notes, push pins and red string.
+  frame, with paper notes, push pins and coloured string.
 
   Builds on style.css (colour variables, wood grain, the shared close
   knob). The map itself is an SVG that subgraph.js draws with D3; the
@@ -18,7 +18,16 @@
   */
   --cork-specks: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='360'><filter id='d'><feTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.36  0 0 0 0 0.21  0 0 0 0 0.08  0 0 0 3.2 -1.55'/></filter><filter id='l'><feTurbulence type='fractalNoise' baseFrequency='0.5' numOctaves='1' seed='9' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.98  0 0 0 0 0.88  0 0 0 0 0.72  0 0 0 2.6 -1.3'/></filter><rect width='100%' height='100%' filter='url(%23d)'/><rect width='100%' height='100%' filter='url(%23l)'/></svg>");
   --cork: #c99a66;
-  --string: #b8261d;
+  /*
+    The strings' colours, by how many Wikipedia links apart two topics
+    are: the darker, the closer (by decision). Muted, like dyed thread.
+    Used by the strings and by the legend's key below the board.
+  */
+  --string-1: #b8261d;   /* red */
+  --string-2: #d9731f;   /* orange */
+  --string-3: #e3b92c;   /* yellow */
+  --string-4: #d2cdc6;   /* light gray */
+  --string-5: #faf8f2;   /* off-white */
 
   width: 1040px;
   height: 800px;                 /* style.css caps both to the window */
@@ -166,9 +175,11 @@
 }
 
 /*
-  String: width per string, by distance (subgraph.js). Hidden until you
-  hover a topic: subgraph.js puts .is-lit on that topic's strings, and
-  everything about how that looks is here.
+  String: one width for all (by decision), a colour per distance: subgraph.js
+  gives each string a class, .links-1 (1 link apart) to .links-5, and the
+  faint shadow that keeps the pale ones visible. Hidden until you hover a
+  topic: subgraph.js puts .is-lit on that topic's strings, and everything
+  about how that looks is here.
 
   `opacity` rather than `display: none`, so the change can fade.
 
@@ -178,12 +189,18 @@
   and the strings would flicker as the mouse moved across it.
 */
 .string {
-  fill: none; stroke: var(--string); stroke-linecap: round;
+  fill: none; stroke: var(--string-1); stroke-width: 2.5; stroke-linecap: round;
   opacity: 0;
   pointer-events: none;
   transition: opacity .15s ease-out;
 }
 .string.is-lit { opacity: 1; }
+.links-1 { --shade: var(--string-1); }
+.links-2 { --shade: var(--string-2); }
+.links-3 { --shade: var(--string-3); }
+.links-4 { --shade: var(--string-4); }
+.links-5 { --shade: var(--string-5); }
+.string[class*="links-"] { stroke: var(--shade); }
 
 /* Push pins: a coloured head with a small highlight. */
 .pin .head { stroke: rgba(0,0,0,.25); stroke-width: 1; }
@@ -253,6 +270,21 @@
   color: var(--ink-soft);
 }
 .cork-legend { margin: 0; }
+
+/*
+  The legend's colour key: a short piece of each string colour, numbered
+  1 to 5 (links apart), with the same faint shadow as the strings. The
+  colour names are there for screen readers (index.html).
+*/
+.string-key { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-left: 4px; }
+.key-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.key-swatch {
+  display: inline-block;
+  width: 24px; height: 3px;
+  border-radius: 2px;
+  background: var(--shade);
+  box-shadow: 0 1px 1px rgba(61,36,16,.45);
+}
 .unmatched { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .unmatched ul {
   display: flex; flex-wrap: wrap; gap: 6px 8px;

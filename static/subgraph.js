@@ -12,7 +12,8 @@
        proportional to its share of the conversation, placed in rings
        around the main topic by how many Wikipedia links away it is, with
        string between every two topics within 5 links of each other
-       (thicker = closer). The strings are hidden until you hover a topic:
+       (the darker the string, the closer: red, orange, yellow, light
+       gray, off-white). The strings are hidden until you hover a topic:
        then that topic's strings appear (see lightStringsOf).
     4. clicking a topic asks "Do you want to talk about X with Noa?" in a
        thought bubble on top of the map (askAboutTopic). "No" goes back to
@@ -70,6 +71,10 @@ const MAX_ASPECT = 1.8;         // how much wider than tall (or taller than wide
 const PIN_RADIUS = 6;
 const PIN_INSET = 9;            // how far below a note's top edge its pin is
 const STRING_SAG = 0.08;        // how much a string droops, as a share of its length
+// How many string colours there are: subgraph.css has a class for each,
+// .links-1 (1 link apart, red) to .links-5 (5 links apart, off-white).
+// They must match.
+const STRING_SHADES = 5;
 const VIEW_PADDING = 20;        // margin around the map
 const LAYOUT_TICKS = 300;       // force-simulation steps (d3's default run length)
 
@@ -506,10 +511,13 @@ function settleLayout(nodes, links) {
 // Drawing
 // ---------------------------------------------------------------------------
 
-/** Shared SVG definitions: the soft shadow under notes and name tags. */
+/**
+ * Shared SVG definitions: the soft shadow under notes and name tags, and
+ * the faint one under strings.
+ */
 function addDefs(svg) {
-  svg.append("defs")
-    .append("filter")
+  const defs = svg.append("defs");
+  defs.append("filter")
       .attr("id", "paper-shadow")
       .attr("x", "-20%").attr("y", "-20%")
       .attr("width", "150%").attr("height", "150%")
@@ -518,6 +526,35 @@ function addDefs(svg) {
       .attr("stdDeviation", 2)
       .attr("flood-color", "#3d2410")
       .attr("flood-opacity", 0.35);
+
+  /*
+    The string shadow: faint and close, so the pale strings (yellow, light
+    gray, off-white) stand out from the light cork (by decision).
+    Its area is fixed in the map's own units (userSpaceOnUse) rather than
+    sized to each string: a filter's default area is its shape's bounding
+    box, and a string that runs nearly straight across has almost no
+    height -- the shadow, and with it the string, would be cut away.
+  */
+  defs.append("filter")
+      .attr("id", "string-shadow")
+      .attr("filterUnits", "userSpaceOnUse")
+      .attr("x", -5000).attr("y", -5000)
+      .attr("width", 10000).attr("height", 10000)
+    .append("feDropShadow")
+      .attr("dx", 0).attr("dy", 1)
+      .attr("stdDeviation", 0.6)
+      .attr("flood-color", "#3d2410")
+      .attr("flood-opacity", 0.45);
+}
+
+/**
+ * The class that colours a string by its distance: "links-1" (closest,
+ * red) to "links-5" (farthest, off-white). A distance outside 1..5 takes
+ * the nearest end (by decision).
+ */
+function stringShadeClass(distance) {
+  const shade = Math.min(Math.max(Math.round(distance), 1), STRING_SHADES);
+  return "links-" + shade;
 }
 
 /**
@@ -759,17 +796,16 @@ function drawMap(data) {
     .style("font-size", (d) => Math.max(10, d.side * 0.3) + "px")
     .text((d) => formatShare(d.value));
 
-  // --- 7. Strings: closer topics get thicker string ---------------------------
-  // A scale maps a distance (1..maxHops) linearly onto a width. Every string
-  // is the same full red; only the width shows the distance. They all start
-  // hidden (subgraph.css) -- see step 10 for what shows them.
-  const stringWidth = d3.scaleLinear().domain([1, data.maxHops]).range([3.2, 0.9]);
+  // --- 7. Strings: the closer the topics, the darker the string --------------
+  // Every string is the same width; its colour shows the distance (by
+  // decision): a class per distance, coloured in subgraph.css. They all
+  // start hidden (subgraph.css) -- see step 10 for what shows them.
   stringLayer.selectAll(".string")
-    // farthest first, so the thickest strings are drawn on top
+    // farthest first, so the closest (darkest) strings are drawn on top
     .data([...links].sort((a, b) => b.distance - a.distance))
     .join("path")
-      .attr("class", "string")
-      .style("stroke-width", (link) => stringWidth(link.distance));
+      .attr("class", (link) => "string " + stringShadeClass(link.distance))
+      .attr("filter", "url(#string-shadow)");
 
   // --- 8. Pins ------------------------------------------------------------------
   const pins = pinLayer.selectAll(".pin")

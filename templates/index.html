@@ -598,7 +598,19 @@
     </div>
 
     <div class="cork-footer" id="subgraph-footer" hidden>
-      <p class="cork-legend" id="subgraph-legend">Bigger note = more of the conversation. Hover a note to see its strings: thicker string = fewer Wikipedia links apart.</p>
+      <!--
+        The legend, with a key to the string colours (subgraph.css colours
+        the swatches with the same .links-N classes as the strings).
+      -->
+      <p class="cork-legend" id="subgraph-legend">Bigger note = more of the conversation. Hover a note to see its strings:
+        <span class="string-key">
+          <span class="key-item"><i class="key-swatch links-1" aria-hidden="true"></i><span class="visually-hidden">red: </span>1</span>
+          <span class="key-item"><i class="key-swatch links-2" aria-hidden="true"></i><span class="visually-hidden">orange: </span>2</span>
+          <span class="key-item"><i class="key-swatch links-3" aria-hidden="true"></i><span class="visually-hidden">yellow: </span>3</span>
+          <span class="key-item"><i class="key-swatch links-4" aria-hidden="true"></i><span class="visually-hidden">light gray: </span>4</span>
+          <span class="key-item"><i class="key-swatch links-5" aria-hidden="true"></i><span class="visually-hidden">off-white: </span>5 Wikipedia links apart</span>
+        </span>
+      </p>
       <div class="unmatched" id="subgraph-unmatched" hidden>
         <span>Also discussed, not in the dataset:</span>
         <ul id="subgraph-unmatched-list"></ul>
