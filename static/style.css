@@ -447,10 +447,11 @@ body {
    ======================================================================== */
 
 /*
-  The bottom row of the desk: the "stuck?" sticky note (stuck.css), then
-  the doodle pad. The row, not the pad, takes the grid's "pad" slot, and
-  lays the two out side by side; the pad gets all the width the note
-  doesn't use. align-items: center lines the note up with the pad.
+  The bottom row of the desk: the doodle pad, across the whole row (the
+  "stuck?" note that sat on its left was removed, 2026-11-30). The row,
+  not the pad, takes the grid's "pad" slot; it's kept as a flex row so
+  something can sit next to the pad again without touching the grid. The
+  pad's flex: 1 makes it fill whatever the row has.
 */
 .pad-row {
   grid-area: pad;

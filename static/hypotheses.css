@@ -88,7 +88,7 @@
 
 /*
   Hover: the book lifts and tilts, with a longer, softer shadow.
-  Press: it's pushed flat against the table (same feel as the stuck? note).
+  Press: it's pushed flat against the table.
 */
 .verify-book:hover {
   transform: translateY(-3px) rotate(-5deg);

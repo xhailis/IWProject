@@ -67,7 +67,7 @@ const CHAT_URL = "/api/chat";
 // The line Noa "draws" on an empty board. Drawn by the page only, never
 // added to `conversation` -- putting words in the model's mouth would
 // quietly change how it behaves on the first real turn.
-const GREETING = "What are we theorizing about today?";
+const GREETING = "Hi! I'm Noa. I will help you explore history by guiding you to form your own 'educated guess' hypotheses about what might have happened. Don't worry if you don't know the facts - that's not the point of this! Just try to build a plausible story. Pick one of the drawers above to get started. Oh and don't forget to turn the top-left flask rainbow!";
 
 // How long after a full wipe before the greeting reappears on the board.
 const GREETING_DELAY_MS = 400;
